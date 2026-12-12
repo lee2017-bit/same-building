@@ -1,0 +1,53 @@
+name: test
+
+# Runs the Amplify Gen 3 local stack (no AWS credentials) and the privacy tests.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Install the latest AWS CLI v2 (amplifygen3)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+          unzip -q awscliv2.zip && sudo ./aws/install --update
+          aws --version
+      - name: Local config (generated, never committed)
+        run: |
+          printf '{"project":{"name":"same-building-ci"},"local":{"frontend_port":3000}}\n' > amplify.local.json
+          mkdir -p .secrets && openssl rand -hex 24 > .secrets/db_password
+      - name: Start local stack
+        run: |
+          nohup aws amplifygen3 local run > "$RUNNER_TEMP/local-run.log" 2>&1 &
+          for i in $(seq 1 180); do
+            if grep -qiE "ready|Local:.*3000" "$RUNNER_TEMP/local-run.log"; then break; fi
+            if ! pgrep -f "amplifygen3 local run" >/dev/null && ! curl -sf http://127.0.0.1:3000 >/dev/null; then sleep 2; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/local-run.log"
+          aws amplifygen3 local status || true
+      - name: Lint database
+        run: aws amplifygen3 local db lint --schema public,private || true
+      - name: Privacy tests
+        run: npm run test:privacy
+      - name: Build
+        run: npm run build
+      - name: Stack logs on failure
+        if: failure()
+        run: |
+          cat "$RUNNER_TEMP/local-run.log" || true
+          aws amplifygen3 local logs || true
