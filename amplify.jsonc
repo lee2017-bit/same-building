@@ -15,7 +15,9 @@
       "appName": "Same Building",
       // Email sign-in. A written auth block replaces the defaults, so keep this enabled.
       "emailAndPassword": {
-        "enabled": true
+        "enabled": true,
+        // One account per real inbox: needed for "one submission per verified email".
+        "requireEmailVerification": true
       }
     }
   }

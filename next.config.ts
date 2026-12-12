@@ -6,6 +6,7 @@ import type { NextConfig } from "next";
 // user's role), so row level security still protects every row. Nothing that bypasses RLS
 // is ever put here.
 const nextConfig: NextConfig = {
+  devIndicators: false,
   env: {
     AMPLIFY_BACKEND_URL: process.env.AMPLIFY_BACKEND_URL,
     AMPLIFY_BACKEND_PUBLISHABLE_KEY: process.env.AMPLIFY_BACKEND_PUBLISHABLE_KEY,

@@ -49,7 +49,7 @@ export default function BandChart({ q1, median, q3, guideline, yours }: Props) {
         <rect x={x(q1)} y="38" width={x(q3 + 1) - x(q1)} height="30" rx="6" fill="#ffd38a" stroke="#f0a03c" />
         {/* median band */}
         <rect x={x(median)} y="34" width={x(median + 1) - x(median)} height="38" rx="5" fill="#ad4d36" />
-        <text x={(x(median) + x(median + 1)) / 2} y="28" textAnchor="middle" fontSize="10" fontWeight="700" fill="#763322">
+        <text x={(x(median) + x(median + 1)) / 2} y="56" textAnchor="middle" fontSize="9" fontWeight="700" fill="#fff8ee">
           middle
         </text>
         {/* guideline */}
