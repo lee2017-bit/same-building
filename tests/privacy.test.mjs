@@ -255,11 +255,13 @@ test('summary unlocks at 5', async () => {
 
 test('a 6th and 7th submission do not change the snapshot', async () => {
   withdrawCodes.push((await submit(members[5], RENTS[5])).withdraw_code)
-  assert.deepEqual((await summary()).snapshot, snapAt5)
+  const frozen = (snap) => ({ ...pick(snap, STAT_KEYS), published_at: snap.published_at })
+  assert.deepEqual(frozen((await summary()).snapshot), frozen(snapAt5))
   withdrawCodes.push((await submit(members[6], RENTS[6])).withdraw_code)
   const s = await summary()
   assert.equal(s.n_submitted, 7)
-  assert.deepEqual(s.snapshot, snapAt5, 'snapshot must not change before the 8th')
+  // statistics and publish time stay frozen; only the live over-count flag may change
+  assert.deepEqual(frozen(s.snapshot), frozen(snapAt5), 'statistics must not change before the 8th')
   // 7 submissions > 6 declared units: flag is shown even between thresholds
   assert.equal(s.exceeds_declared_units, true)
 })
