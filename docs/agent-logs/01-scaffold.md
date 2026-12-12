@@ -4,8 +4,8 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 - **Skill invoked: `aws-core:aws-amplify`**
 - Read: `docs/SPEC.md`
 - Bash: `ls -la && git status && cat .gitignore 2>/dev/null; ls <aws-amplify skill>/references/ | tr '\n' ' '`
-- Bash: `ls -la /home/user/same-building`
-- Glob: `{"pattern": "references/backend-*.md", "path": "/root/.claude/plugins/cache/agent-toolkit-for-aws/aws-core/1.4.0/skills/aws-amplify"}`
+- Bash: `ls -la <repo>`
+- Glob: `{"pattern": "references/backend-*.md", "path": "<aws-amplify skill>"}`
 - Read: `<aws-amplify skill>/references/backend-start.md`
 - Read: `<aws-amplify skill>/references/backend-local-setup.md`
 - Read: `<aws-amplify skill>/references/backend-auth-config.md`
@@ -21,20 +21,20 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 > As expected, `.claude/` blocks it; I'll scaffold in the scratchpad and copy the files in.
 - Bash: `mkdir -p <scratch>/next && cd <scratch>/next && npx --yes create-next-app@15 same-building --ts --app --eslint --tailwind --src-dir --import`
 - Bash: `npx --yes create-next-app@15 <scratch>/same-building --ts --app --eslint --tailwind --src-dir --import-alias "@/*" --use-npm --no-turbopack --disable-git --yes`
-- Bash: `rsync -a --exclude node_modules <scratch>/same-building/ /home/user/same-building/`
-- Bash: `cp -a <scratch>/same-building/. /home/user/same-building/`
-- Bash: `node -e "require('fs').cpSync('<scratch>/same-building','/home/user/same-building',{recursive:true,filter:s=>!s.includes('/node_modules')})"`
-- Bash: `npm install --prefix /home/user/same-building`
+- Bash: `rsync -a --exclude node_modules <scratch>/same-building/ <repo>/`
+- Bash: `cp -a <scratch>/same-building/. <repo>/`
+- Bash: `node -e "require('fs').cpSync('<scratch>/same-building','<repo>',{recursive:true,filter:s=>!s.includes('/node_modules')})"`
+- Bash: `npm install --prefix <repo>`
 
 > Now the skill's step 1: `local init --type fullstack` (local only, no AWS calls).
 - Bash: `aws amplifygen3 local init --type fullstack --app same-building`
 - Bash: `git status --porcelain -uall | grep -v '^?? node_modules' | head -50; echo ---; cat amplify.jsonc; echo ---; tail -15 .gitignore; echo ---; ls -la .secrets migrations`
 - Edit: `amplify.jsonc`
 - Bash: `git check-ignore -v .secrets/db_password amplify.local.json; git status --porcelain | grep -E 'secrets|local.json' || echo "no secrets in git status"`
-- Bash: `git -C /home/user/same-building check-ignore -v .secrets/db_password amplify.local.json`
+- Bash: `git -C <repo> check-ignore -v .secrets/db_password amplify.local.json`
 
 > The earlier `git status` (untracked files, all shown) didn't list `.secrets/`, so it's ignored. Quick check that the SDK packages were added:
-- Grep: `{"pattern": "aws-amplifygen3|\"next\"", "path": "/home/user/same-building/package.json", "output_mode": "content"}`
+- Grep: `{"pattern": "aws-amplifygen3|\"next\"", "path": "<repo>/package.json", "output_mode": "content"}`
 
 > The app is scaffolded: a Next.js 15 frontend (App Router, TypeScript) with an Amplify Gen 3 backend (Postgres plus email sign-in). I ran no deploys or cloud commands, created no migrations, and didn't run `local run`.
 > 

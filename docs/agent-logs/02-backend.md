@@ -3,10 +3,10 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 - Session start. Plugins: aws-core, cc-plugin-agents-md, cc-plugin-telemetry, cc-plugin-privacy, cc-plugin-plugin-authoring. Amplify skills available: aws-core:aws-amplify
 - **Skill invoked: `aws-core:aws-amplify`**
 - Read: `docs/SPEC.md`
-- Bash: `ls -la && git log --oneline | head && cat amplify.jsonc 2>/dev/null; cat package.json 2>/dev/null; ls migrations 2>/dev/null; ls /root/.claude/plugins/cache/agent-toolkit-for-aws/aws-core/1.4.0/skills`
-- Bash: `ls -la /home/user/same-building`
-- Glob: `{"pattern": "references/backend*", "path": "/root/.claude/plugins/cache/agent-toolkit-for-aws/aws-core/1.4.0/skills/aws-amplify"}`
-- Bash: `cd /home/user/same-building; cat amplify.jsonc amplify.local.json package.json .gitignore README.md; ls migrations .secrets docs src src/*; git log --oneline`
+- Bash: `ls -la && git log --oneline | head && cat amplify.jsonc 2>/dev/null; cat package.json 2>/dev/null; ls migrations 2>/dev/null; ls <aws-core skills>`
+- Bash: `ls -la <repo>`
+- Glob: `{"pattern": "references/backend*", "path": "<aws-amplify skill>"}`
+- Bash: `cd <repo>; cat amplify.jsonc amplify.local.json package.json .gitignore README.md; ls migrations .secrets docs src src/*; git log --oneline`
 - Read: `<aws-amplify skill>/references/backend-auth-policies.md`
 - Read: `<aws-amplify skill>/references/backend-local-setup.md`
 - Read: `<aws-amplify skill>/references/backend-local-run.md`
@@ -24,7 +24,7 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 > Starting the local stack in the background while I design the migrations.
 - Bash: `docker info --format '{{.ServerVersion}}' && aws --version && node --version`
 - Bash: `aws --version`
-- Bash: `ls /home/user/same-building/.claude; cat /home/user/same-building/.claude/*`
+- Bash: `ls <repo>/.claude; cat <repo>/.claude/*`
 - Bash: `aws amplifygen3 local status`
 - Bash: `aws amplifygen3 local run`
 - Bash: `tail -c 3000 /tmp/claude-0/-home-user-same-building/7f52854e-8694-4818-9c94-6bcd1c23ab43/tasks/b8bd7tsc6.output`
@@ -32,14 +32,14 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 > The image pull got HTTP 429 from ECR Public; checking the skill's troubleshooting for `pull_failed` and retrying with the CA bundle you mentioned.
 - Grep: `{"pattern": "(429|pull_failed|ca-bundle)", "path": "<aws-amplify skill>/references", "output_mod`
 - Read: `<aws-amplify skill>/references/backend-troubleshooting-stack.md`
-- Bash: `aws amplifygen3 local run --ca-bundle /root/.ccr/ca-bundle.crt`
+- Bash: `aws amplifygen3 local run --ca-bundle <proxy-ca.pem>`
 
 > Meanwhile, writing the migrations.
 - Write: `migrations/20261212120000_create_tables.sql`
 - Bash: `cat /tmp/claude-0/-home-user-same-building/7f52854e-8694-4818-9c94-6bcd1c23ab43/tasks/boq97r7ln.output | tail -c 3000`
 - Bash: `docker images; docker ps -a`
-- Bash: `timeout 300 aws amplifygen3 local run --ca-bundle /root/.ccr/ca-bundle.crt --debug 2>&1 | grep -iE "429|ecr|retry|token|pull|error|warn" | head -40`
-- Bash: `sleep 240 && aws amplifygen3 local run --ca-bundle /root/.ccr/ca-bundle.crt`
+- Bash: `timeout 300 aws amplifygen3 local run --ca-bundle <proxy-ca.pem> --debug 2>&1 | grep -iE "429|ecr|retry|token|pull|error|warn" | head -40`
+- Bash: `sleep 240 && aws amplifygen3 local run --ca-bundle <proxy-ca.pem>`
 - Write: `migrations/20261212120100_create_functions.sql`
 - Edit: `migrations/20261212120100_create_functions.sql`
 - Edit: `migrations/20261212120100_create_functions.sql`
@@ -47,7 +47,7 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 - Bash: `cat /tmp/claude-0/-home-user-same-building/7f52854e-8694-4818-9c94-6bcd1c23ab43/tasks/bzrr2gh2v.output | tail -c 3000`
 
 > Writing the test script while the retry waits.
-- Bash: `node --version; ls /home/user/same-building/node_modules/@aws-amplifygen3/; cat /home/user/same-building/node_modules/@aws-amplifygen3/backend-client-js/package.json | head -40`
+- Bash: `node --version; ls <repo>/node_modules/@aws-amplifygen3/; cat <repo>/node_modules/@aws-amplifygen3/backend-client-js/package.json | head -40`
 - Write: `tests/privacy.test.mjs`
 - Edit: `tests/privacy.test.mjs`
 - Bash: `cat /tmp/claude-0/-home-user-same-building/7f52854e-8694-4818-9c94-6bcd1c23ab43/tasks/bzrr2gh2v.output | tail -c 4000`
@@ -61,10 +61,10 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 - Bash: `until [ -s /tmp/claude-0/-home-user-same-building/7f52854e-8694-4818-9c94-6bcd1c23ab43/tasks/bzrr2gh2v.output ]; do sleep 2; done; sleep 1; cat /tmp/claude-0/-home-user-same-building/7f52854e-8694-481`
 
 > Still 429 after a 4-minute wait. Checking whether it comes from ECR or from the egress proxy.
-- Read: `/root/.ccr/README.md`
+- Read: `<proxy notes>`
 - Bash: `curl -sS -o /dev/null -w '%{http_code}\n' -D - https://public.ecr.aws/token/?scope=repository:k2e6k2x7/local:pull 2>&1 | head -20`
 - Bash: `T=$(curl -s 'https://public.ecr.aws/token/?scope=repository:k2e6k2x7/local:pull' | python3 -c 'import sys,json;print(json.load(sys.stdin)["token"])'); curl -sS -o /dev/null -D - -H "Authorization: Bea`
-- Bash: `sleep 540 && aws amplifygen3 local run --ca-bundle /root/.ccr/ca-bundle.crt`
+- Bash: `sleep 540 && aws amplifygen3 local run --ca-bundle <proxy-ca.pem>`
 - Write: `docs/BACKEND.md`
 - Bash: `until grep -qE '"ok": false|ready|Ready|exited' /tmp/claude-0/-home-user-same-building/7f52854e-8694-4818-9c94-6bcd1c23ab43/tasks/bklb5vmwe.output 2>/dev/null; do sleep 3; done; cat /tmp/claude-0/-hom`
 
@@ -75,7 +75,7 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 > I've written the migrations, the test script and docs/BACKEND.md, but none of it has run yet. The local stack never started, so the migrations aren't applied, `db lint` hasn't run, and there is no test output to show you.
 > 
 > ## Why the stack didn't start
-> `aws amplifygen3 local run` failed 5 times over about 20 minutes, the last 4 with `--ca-bundle /root/.ccr/ca-bundle.crt`. Each failure was `pull_failed` or `registry_unavailable`: ECR Public answered **HTTP 429** when the CLI read the image's manifest and signatures. It isn't a TLS problem, since an ECR Public token request through the proxy returned 200. It looks like anonymous rate limiting on this sandbox's shared egress IP. Only the test file's syntax was checked (`node --check` passes); the SQL has never been executed, so expect to fix a few things on the first run.
+> `aws amplifygen3 local run` failed 5 times over about 20 minutes, the last 4 with `--ca-bundle <proxy-ca.pem>`. Each failure was `pull_failed` or `registry_unavailable`: ECR Public answered **HTTP 429** when the CLI read the image's manifest and signatures. It isn't a TLS problem, since an ECR Public token request through the proxy returned 200. It looks like anonymous rate limiting on this sandbox's shared egress IP. Only the test file's syntax was checked (`node --check` passes); the SQL has never been executed, so expect to fix a few things on the first run.
 > 
 > ## What was written
 > - **`migrations/20261212120000_create_tables.sql`**: the five tables with RLS on every one.
@@ -103,7 +103,7 @@ Readable excerpt of a headless Claude Code run in this repository (Agent Toolkit
 > 
 > ## Next steps (once ECR stops returning 429)
 > ```bash
-> aws amplifygen3 local run --ca-bundle /root/.ccr/ca-bundle.crt   # applies the 3 migrations
+> aws amplifygen3 local run --ca-bundle <proxy-ca.pem>   # applies the 3 migrations
 > aws amplifygen3 local db lint --schema public,private --level warning
 > npm run test:privacy
 > ```

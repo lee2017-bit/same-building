@@ -99,7 +99,7 @@ Copied from SPEC, with corrections in **bold**.
 > and the tests below have not been executed yet.
 
 ```bash
-aws amplifygen3 local run              # boots the stack and applies migrations/ (add --ca-bundle /root/.ccr/ca-bundle.crt behind a TLS-re-signing proxy)
+aws amplifygen3 local run              # boots the stack and applies migrations/ (add --ca-bundle <proxy-ca.pem> behind a TLS-re-signing proxy)
 aws amplifygen3 local migration apply  # if the stack was already running
 aws amplifygen3 local db lint --schema public,private --level warning
 npm run test:privacy                   # = node --test --test-concurrency=1 tests/privacy.test.mjs
