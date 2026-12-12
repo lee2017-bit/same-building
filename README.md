@@ -1,36 +1,92 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Same Building
 
-## Getting Started
+> Compare your rent increase with your building — without anyone seeing yours.
 
-First, run the development server:
+Same Building is a small web app for **Toronto tenants who got a rent increase notice (Ontario form N1)** and want to know: *is everyone here getting this, or just me?*
+
+Neighbours join their building with a private invite link and each enter their current rent and new rent once. Nobody — not neighbours, not other users — can see anyone's numbers. When **5** neighbours have shared, everyone in the building sees the same picture: the middle rent band, the spread of increases (as bands), and how many units are above Ontario's guideline.
+
+There is a **demo building** (fictional "88 Cedar Row, Toronto", labelled *Sample data*) that anyone can try without signing in. Nothing typed there is stored.
+
+## Why
+
+- Neighbours won't post their rent in a group chat. Rent is private.
+- Rent sites show city-wide *asking* rents for new listings, not what sitting tenants in *this* building are being charged.
+- Ontario's rent increase guideline for 2026 is **2.1%** (Ontario government). Units first occupied after November 15, 2018 are exempt from the guideline, and landlords can apply to the Landlord and Tenant Board for an above-guideline increase that affects tenants in a building together. Knowing that "3 of 5 units here got more than 2.1%" is a reason to compare notices, check exemptions, or talk to a tenant clinic.
+
+Same Building is not legal advice.
+
+## Screenshots
+
+_Placeholder._ The CI run (`.github/workflows/test.yml`) saves full-page screenshots at 390×844 and 1280×800 as the `screenshots` artifact: landing, demo (before/after), a building while locked and after it unlocks, and the privacy page.
+
+<!-- e.g. ![Demo, after](docs/screenshots/demo-after-390x844.png) -->
+
+## Architecture
+
+| Part | What it is |
+|---|---|
+| Frontend | Next.js 15 App Router (`src/app`), Tailwind CSS 4, fonts via `next/font`. All data access is client-side through `@aws-amplifygen3/backend-client-js`, with the backend URL and publishable key inlined at build time (`next.config.ts`). |
+| Hosting | AWS Amplify Gen 3 (`amplify.jsonc`, built with `@aws-amplifygen3/adapter-nextjs`). **Not deployed yet** — everything has been run on the local stack only. |
+| Backend | Amplify Gen 3 backend: managed Postgres, sign-in (email + password, Better Auth), and the Data API (PostgREST-compatible) with row level security. Schema, policies and functions are in `migrations/`; see [`docs/BACKEND.md`](docs/BACKEND.md). |
+| Notice reader | `src/app/api/read-notice/route.ts`: reads a photo of an N1 notice with Amazon Bedrock (Nova Lite, multimodal) through the Amplify Gen 3 `bedrock` integration, using the AI SDK's Bedrock provider (Converse API). The image stays in memory and is never stored; requests are rate-limited per IP; without Bedrock configured it answers `503` and the UI falls back to typing the numbers. |
+
+Pages: `/` (landing), `/demo`, `/signin`, `/buildings` (my buildings), `/buildings/new`, `/join/[code]`, `/b/[id]` (building), `/privacy`.
+
+### Turning on the notice reader (when deployed)
+
+The route reads `BEDROCK_REGION` and `BEDROCK_MODEL_ID` (set by an integration created with `--arn`) or `AI_MODEL_ID` (set by you), as described in the `aws-amplify` skill's `integration-aws.md`. For example:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+aws amplifygen3 integration connect bedrock --name notice_reader --env preview
+aws amplifygen3 var set AI_MODEL_ID us.amazon.nova-lite-v1:0 -e preview
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Every deployment URL is public unless access control gates it, and the route can be called by anyone with the URL (billed to the account). It is rate-limited per IP in memory, per server instance, which is a speed bump rather than a hard limit.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Privacy design (summary)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Full details and the honest threat model: the in-app [`/privacy`](src/app/privacy/page.tsx) page and [`docs/BACKEND.md`](docs/BACKEND.md).
 
-## Learn More
+- **Bands, not values.** Only a $100 rent band, a whole-point increase band, an "above the guideline" flag and bedrooms are stored. Exact numbers are never stored (they do pass through the request that submits them).
+- **No link to people.** Submissions have no user id, no timestamp column and random ids. Nobody can read the submissions table through the Data API; writes and summaries go through database functions that check membership.
+- **k = 5, batched updates.** The summary is hidden until 5 submissions, then only recomputed at 5, 8, 12, 16, 20, 25…, so a single newcomer's numbers can't be read off a change. No minimum or maximum is ever shown.
+- **One-time codes.** Invite and withdraw codes are shown once; only their SHA-256 hashes are stored.
+- **Photos are not kept.** The notice photo is processed in memory by the server route and discarded.
+- **Limits, stated plainly.** This is not end-to-end encryption: the operator could read banded values in bulk and might correlate rows by insert order with database logs. Several email addresses still mean several submissions (the app flags when submissions exceed the declared unit count). Email verification is **off** in `amplify.jsonc` by default; set `"requireEmailVerification": true` before launch if "one submission per verified email" should hold.
 
-To learn more about Next.js, take a look at the following resources:
+## Run it locally
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Needs Node 22.12+, Docker, and the AWS CLI v2 with `amplifygen3` (no AWS credentials needed for the local stack).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm ci
+aws amplifygen3 local run      # starts the local backend, applies migrations/, starts `next dev` on :3000
+```
 
-## Deploy on Vercel
+Open the URL it prints (http://localhost:3000). Sign-up emails, if verification is turned on, go to the local Mailpit inbox (`aws amplifygen3 local status` shows its URL).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+### Tests
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```bash
+npm run lint
+npm run test:unit                  # pure helpers, no backend
+npm run test:privacy               # RLS / batching / privacy rules, against the local stack
+npx playwright install chromium
+npm run test:e2e                   # against the dev server `local run` started (E2E_BASE_URL, default http://localhost:3000)
+npm run build
+```
+
+The privacy and end-to-end tests create throwaway verified users with `aws amplifygen3 local backend user create --email-verified` and delete them (and their test building) afterwards. The end-to-end tests cover the demo unlocking, and five users creating/joining a building through the invite link, submitting through the UI, and the building unlocking at 5. Screenshots go to `e2e-screenshots/`.
+
+CI (`.github/workflows/test.yml`) runs all of the above on GitHub Actions with the local stack.
+
+`npm run sample-notice` regenerates `public/sample-n1.png`, a fictional notice (made-up names and address, marked SAMPLE) used by the demo.
+
+## How it was built
+
+Built with [Claude Code](https://claude.com/claude-code) and the Agent Toolkit for AWS (`aws-core` plugin, `aws-amplify` skill), which supplied the Amplify Gen 3 patterns used here: the local stack, migrations with grants and RLS, the "public counts over private rows" definer-function pattern, the client SDK and sign-in flow, and the Bedrock integration. Readable excerpts of the agent sessions are in [`docs/agent-logs/`](docs/agent-logs/).
+
+## License
+
+[MIT](LICENSE)

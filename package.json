@@ -7,25 +7,33 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:privacy": "node --test --test-concurrency=1 tests/privacy.test.mjs"
+    "test:privacy": "node --test --test-concurrency=1 tests/privacy.test.mjs",
+    "test:unit": "node --test tests/unit/format.test.mjs",
+    "test:e2e": "playwright test",
+    "sample-notice": "node scripts/make-sample-notice.mjs"
   },
   "dependencies": {
+    "@ai-sdk/amazon-bedrock": "^5.0.161",
     "@aws-amplifygen3/auth-js": "^1.0.0",
     "@aws-amplifygen3/backend-client-js": "^1.0.0",
     "@aws-amplifygen3/db-js": "^1.0.0",
     "@aws-amplifygen3/postgrest-js": "^1.0.0",
+    "@aws-sdk/credential-providers": "^3.1189.0",
+    "ai": "^7.1.5",
     "next": "15.5.29",
     "react": "19.1.0",
     "react-dom": "19.1.0"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4",
     "typescript": "^5"
   }
