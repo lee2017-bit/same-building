@@ -17,7 +17,7 @@ export function getModel(): Model | null {
   if (!bedrockConfigured()) return null;
   if (!cached) {
     const bedrock = createAmazonBedrock({ region: process.env.BEDROCK_REGION, credentialProvider: fromNodeProviderChain() });
-    // e.g. us.amazon.nova-lite-v1:0 (Nova Lite's inference profile id in US Regions)
+    // e.g. apac.amazon.nova-lite-v1:0 (Nova Lite's inference profile id in APAC Regions; us.amazon... in US Regions)
     cached = bedrock((process.env.BEDROCK_MODEL_ID ?? process.env.AI_MODEL_ID)!);
   }
   return cached;

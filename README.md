@@ -38,8 +38,9 @@ Pages: `/` (landing), `/demo`, `/signin`, `/buildings` (my buildings), `/buildin
 The route reads `BEDROCK_REGION` and `BEDROCK_MODEL_ID` (set by an integration created with `--arn`) or `AI_MODEL_ID` (set by you), as described in the `aws-amplify` skill's `integration-aws.md`. For example:
 
 ```bash
-aws amplifygen3 integration connect bedrock --name notice_reader --env preview
-aws amplifygen3 var set AI_MODEL_ID us.amazon.nova-lite-v1:0 -e preview
+# The deployed app runs in ap-southeast-2 (Sydney), so Nova Lite is pinned through its APAC inference profile:
+aws amplifygen3 integration connect bedrock --name notice_ai --app same-building --env preview --env production \
+  --arn arn:aws:bedrock:ap-southeast-2:<account>:inference-profile/apac.amazon.nova-lite-v1:0
 ```
 
 Every deployment URL is public unless access control gates it, and the route can be called by anyone with the URL (billed to the account). It is rate-limited per IP in memory, per server instance, which is a speed bump rather than a hard limit.
@@ -53,7 +54,7 @@ Full details and the honest threat model: the in-app [`/privacy`](src/app/privac
 - **k = 5, batched updates.** The summary is hidden until 5 submissions, then only recomputed at 5, 8, 12, 16, 20, 25…, so a single newcomer's numbers can't be read off a change. No minimum or maximum is ever shown.
 - **One-time codes.** Invite and withdraw codes are shown once; only their SHA-256 hashes are stored.
 - **Photos are not kept.** The notice photo is processed in memory by the server route and discarded.
-- **Limits, stated plainly.** This is not end-to-end encryption: the operator could read banded values in bulk and might correlate rows by insert order with database logs. Several email addresses still mean several submissions (the app flags when submissions exceed the declared unit count). Email verification is **off** in `amplify.jsonc` by default; set `"requireEmailVerification": true` before launch if "one submission per verified email" should hold.
+- **Limits, stated plainly.** This is not end-to-end encryption: the operator could read banded values in bulk and might correlate rows by insert order with database logs. Several email addresses still mean several submissions (the app flags when submissions exceed the declared unit count). Email verification is **on** (`"requireEmailVerification": true` in `amplify.jsonc`), so each account needs a real inbox.
 
 ## Run it locally
 
