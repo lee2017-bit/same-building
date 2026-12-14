@@ -3,12 +3,13 @@
 import { useCallback, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import BuildingNotFound from "@/components/BuildingNotFound";
 import CopyField from "@/components/CopyField";
 import Facade from "@/components/Facade";
 import RentForm from "@/components/RentForm";
 import ResultsPanel from "@/components/ResultsPanel";
 import { backend, friendlyDataError } from "@/lib/backend";
-import { GUIDELINE_PCT_2026, increaseBand, increasePct, rentBand } from "@/lib/format";
+import { GUIDELINE_PCT_2026, aboveGuideline, increaseBand, rentBand } from "@/lib/format";
 import type { Building, Summary, YourBands } from "@/lib/types";
 
 type Loaded = { building: Building; hasSubmitted: boolean; summary: Summary };
@@ -64,10 +65,13 @@ export default function BuildingClient({ id }: { id: number }) {
       </p>
     );
   }
+  if (state.status === "error" && state.notMember) {
+    return <BuildingNotFound />;
+  }
   if (state.status === "error") {
     return (
       <div className="mx-auto max-w-xl px-4 py-10">
-        <h1 className="font-display text-3xl font-semibold">{state.notMember ? "This building is members-only" : "Something went wrong"}</h1>
+        <h1 className="font-display text-3xl font-semibold">Something went wrong</h1>
         <p role="alert" className="mt-4 rounded-lg bg-brick-500/10 p-3 text-brick-800">
           {state.message}
         </p>
@@ -91,7 +95,7 @@ export default function BuildingClient({ id }: { id: number }) {
     const { data, error } = await backend().rpc("submit_rent", { building_id: id, current_rent: current, new_rent: next, bedrooms });
     if (error) throw new Error(friendlyDataError(error));
     setWithdrawCode((data as { withdraw_code: string }).withdraw_code);
-    setYours({ rent_band: rentBand(current), increase_band: increaseBand(current, next), above_guideline: increasePct(current, next) > guideline });
+    setYours({ rent_band: rentBand(current), increase_band: increaseBand(current, next), above_guideline: aboveGuideline(current, next, guideline) });
     await refresh();
   }
 

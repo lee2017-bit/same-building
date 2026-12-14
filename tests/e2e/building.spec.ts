@@ -103,7 +103,7 @@ test("five neighbours share and the building unlocks at 5", async ({ browser }) 
   // rent bands 2000/2100/1800/2500/2300 -> median 2100; increase bands 2,4,2,2,5 -> q1 2, median 2, q3 4
   await expect(a.getByTestId("median-rent")).toContainText("$2,100–$2,199");
   await expect(a.getByTestId("above-guideline")).toHaveText("3 of 5");
-  await expect(panel).toContainText("2% to 5%");
+  await expect(panel).toContainText("between 2% and 5%");
   await expect(a.getByTestId("next-update")).toContainText("update at 8 submissions");
   await expect(a.getByTestId("already-shared")).toBeVisible();
   await expect(a.getByRole("button", { name: "Share privately" })).toHaveCount(0);

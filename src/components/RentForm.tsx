@@ -38,7 +38,8 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [bedrooms, setBedrooms] = useState("");
-  const [fieldError, setFieldError] = useState<{ field: string; message: string } | null>(null);
+  // One message per field, so every problem is shown under its own field at once.
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<"current" | "next" | "bedrooms", string>>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState<"idle" | "reading">("idle");
@@ -46,11 +47,12 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
   const fileRef = useRef<HTMLInputElement>(null);
   const currentRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLInputElement>(null);
+  const bedroomsRef = useRef<HTMLSelectElement>(null);
 
   function fill(r: NoticeReading) {
     if (r.current_rent != null) setCurrent(String(r.current_rent));
     if (r.new_rent != null) setNext(String(r.new_rent));
-    setFieldError(null);
+    setFieldErrors({});
   }
 
   async function handlePhoto(file: File) {
@@ -102,16 +104,13 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
     e.preventDefault();
     setFormError(null);
     const check = checkRentInput(current, next);
-    if (!check.ok) {
-      setFieldError({ field: check.field, message: check.message });
-      (check.field === "current" ? currentRef : nextRef).current?.focus();
+    const errors = { ...(check.ok ? {} : check.errors), ...(bedrooms === "" ? { bedrooms: "Please choose the number of bedrooms." } : {}) };
+    setFieldErrors(errors);
+    if (!check.ok || bedrooms === "") {
+      // Focus the first field with a problem; each message stays under its own field.
+      (errors.current ? currentRef : errors.next ? nextRef : bedroomsRef).current?.focus();
       return;
     }
-    if (bedrooms === "") {
-      setFieldError({ field: "bedrooms", message: "Please choose the number of bedrooms." });
-      return;
-    }
-    setFieldError(null);
     setBusy(true);
     try {
       await onSubmit({ current: check.current, next: check.next, bedrooms: Number(bedrooms) });
@@ -122,7 +121,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
     }
   }
 
-  const err = (f: string) => (fieldError?.field === f ? fieldError.message : null);
+  const err = (f: "current" | "next" | "bedrooms") => fieldErrors[f] ?? null;
   const inputCls =
     "mt-1 block w-full rounded-lg border border-ink-soft/30 bg-white px-3 py-2.5 text-lg text-ink shadow-inner focus:border-brick-500 aria-[invalid=true]:border-brick-600";
 
@@ -191,7 +190,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
             />
           </div>
           {err("current") && (
-            <p id={`${id}-current-err`} className="mt-1 text-sm text-brick-700">
+            <p id={`${id}-current-err`} className="mt-1 text-sm text-brick-700" data-testid="current-rent-error">
               {err("current")}
             </p>
           )}
@@ -217,7 +216,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
             />
           </div>
           {err("next") && (
-            <p id={`${id}-next-err`} className="mt-1 text-sm text-brick-700">
+            <p id={`${id}-next-err`} className="mt-1 text-sm text-brick-700" data-testid="new-rent-error">
               {err("next")}
             </p>
           )}
@@ -229,6 +228,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
           Bedrooms
         </label>
         <select
+          ref={bedroomsRef}
           id={`${id}-bed`}
           name="bedrooms"
           value={bedrooms}
@@ -246,7 +246,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
           <option value="5">5 or more</option>
         </select>
         {err("bedrooms") && (
-          <p id={`${id}-bed-err`} className="mt-1 text-sm text-brick-700">
+          <p id={`${id}-bed-err`} className="mt-1 text-sm text-brick-700" data-testid="bedrooms-error">
             {err("bedrooms")}
           </p>
         )}

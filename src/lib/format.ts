@@ -13,14 +13,23 @@ export function rentBandLabel(band: number): string {
   return `${formatMoney(band)}–${formatMoney(band + 99)}`;
 }
 
-/** Whole-point increase band, e.g. 4 -> "4–5%" (4% up to, not including, 5%). */
+/** A percent figure with a real minus sign for negatives, e.g. -3 -> "−3". */
+function pctNum(n: number): string {
+  return n < 0 ? `−${Math.abs(n)}` : String(n);
+}
+
+/**
+ * Whole-point increase band, e.g. 4 -> "4–5%" (4% up to, not including, 5%).
+ * Negative bands (a decrease another member may have shared) read "−3 to −2%", not "-3–-2%".
+ */
 export function increaseBandLabel(band: number): string {
+  if (band < 0) return `${pctNum(band)} to ${pctNum(band + 1)}%`;
   return `${band}–${band + 1}%`;
 }
 
-/** The span covered by the q1..q3 bands, e.g. (2, 4) -> "2% to 5%". */
+/** The span covered by the q1..q3 bands, read after "between", e.g. (2, 4) -> "2% and 5%". */
 export function middleHalfLabel(q1: number, q3: number): string {
-  return `${q1}% to ${q3 + 1}%`;
+  return `${pctNum(q1)}% and ${pctNum(q3 + 1)}%`;
 }
 
 export function bedroomsLabel(b: number): string {
@@ -29,15 +38,30 @@ export function bedroomsLabel(b: number): string {
   return b === 1 ? "1 bedroom" : `${b} bedrooms`;
 }
 
-/** Bands computed the same way as the backend (for the visitor's own view only, never sent anywhere else). */
+// Bands computed exactly like the backend (Postgres numeric, no float rounding), for the
+// visitor's own view and the demo's in-browser fallback. Rents have at most 2 decimals, so
+// working in whole cents keeps every comparison in exact integer arithmetic.
+const cents = (amount: number) => Math.round(amount * 100);
+
+/** private.rent_band: $100 bands, floor (2349.99 -> 2300). */
 export function rentBand(current: number): number {
-  return Math.floor(current / 100) * 100;
+  return Math.floor(cents(current) / 10000) * 100;
 }
+/** private.increase_pct, for display only (floating point). */
 export function increasePct(current: number, next: number): number {
   return ((next - current) / current) * 100;
 }
+/** private.increase_band: whole-point bands, floor (2.1% -> 2, 4.99% -> 4, -0.5% -> -1). */
 export function increaseBand(current: number, next: number): number {
-  return Math.floor(increasePct(current, next) + 1e-9);
+  const c = cents(current);
+  // An integer divided by an integer: the float quotient can't round across an integer.
+  return Math.floor(((cents(next) - c) * 100) / c);
+}
+/** increase_pct(current, next) > guideline, exactly (2000 -> 2042 is 2.1%: not above 2.1). */
+export function aboveGuideline(current: number, next: number, guidelinePct: number): boolean {
+  const c = cents(current);
+  const g = Math.round(guidelinePct * 10000); // the guideline in 1/10000ths of a percent
+  return (cents(next) - c) * 100 * 10000 > g * c;
 }
 
 /** Parse "$2,150.00" / "2150" into a number, or null. */
@@ -48,18 +72,34 @@ export function parseMoney(input: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-export type RentInputCheck = { ok: true; current: number; next: number } | { ok: false; message: string; field: "current" | "next" };
+export type RentField = "current" | "next";
+export type RentInputCheck =
+  | { ok: true; current: number; next: number }
+  | { ok: false; errors: Partial<Record<RentField, string>>; field: RentField };
 
-/** Mirrors the backend's validate_rents, so most mistakes are caught before a request. */
+export const RENT_DECREASE_MESSAGE =
+  "Your new rent is lower than your current rent, so this isn't an increase. This tool compares increases from an N1 rent increase notice. Check that the two numbers aren't swapped.";
+
+/**
+ * Mirrors the backend's validate_rents, so most mistakes are caught before a request, plus one
+ * rule of its own: a lower new rent is not an increase (an N1 is an increase notice). The same
+ * rent (0%) is fine. Every field's problem is reported at once; `field` is the first, for focus.
+ */
 export function checkRentInput(currentRaw: string, nextRaw: string): RentInputCheck {
+  const errors: Partial<Record<RentField, string>> = {};
   const current = parseMoney(currentRaw);
-  if (current === null) return { ok: false, field: "current", message: "Enter your current monthly rent as a number, like 2150." };
-  if (current < 100 || current > 50000) return { ok: false, field: "current", message: "Rent must be between $100 and $50,000 a month." };
   const next = parseMoney(nextRaw);
-  if (next === null) return { ok: false, field: "next", message: "Enter the new monthly rent from your notice, like 2195." };
-  if (next < 100 || next > 50000) return { ok: false, field: "next", message: "Rent must be between $100 and $50,000 a month." };
-  const pct = increasePct(current, next);
-  if (pct < -50 || pct >= 100) return { ok: false, field: "next", message: "The new rent should be between half and double your current rent." };
+  if (current === null) errors.current = "Enter your current monthly rent as a number, like 2150.";
+  else if (current < 100 || current > 50000) errors.current = "Rent must be between $100 and $50,000 a month.";
+  if (next === null) errors.next = "Enter the new monthly rent from your notice, like 2195.";
+  else if (next < 100 || next > 50000) errors.next = "Rent must be between $100 and $50,000 a month.";
+  if (current !== null && next !== null && !errors.current && !errors.next) {
+    if (next < current) errors.next = RENT_DECREASE_MESSAGE;
+    else if (cents(next) >= 2 * cents(current)) errors.next = "The new rent should be less than double your current rent.";
+  }
+  if (current === null || next === null || errors.current || errors.next) {
+    return { ok: false, errors, field: errors.current ? "current" : "next" };
+  }
   return { ok: true, current, next };
 }
 

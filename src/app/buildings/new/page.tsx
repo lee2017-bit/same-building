@@ -7,6 +7,7 @@ import RequireSignIn from "@/components/RequireSignIn";
 import { backend, friendlyDataError } from "@/lib/backend";
 
 type Created = { building_id: number; invite_code: string };
+type FieldErrors = { name?: string; units?: string };
 
 function NewBuilding() {
   const id = useId();
@@ -14,6 +15,7 @@ function NewBuilding() {
   const [units, setUnits] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [created, setCreated] = useState<Created | null>(null);
 
   async function submit(e: React.FormEvent) {
@@ -21,8 +23,15 @@ function NewBuilding() {
     setError(null);
     const trimmed = name.trim();
     const n = Number(units);
-    if (!trimmed || trimmed.length > 200) return setError("Please give the building a name, like its street address (up to 200 characters).");
-    if (!Number.isInteger(n) || n < 1 || n > 5000) return setError("Please enter how many units the building has (1 to 5,000).");
+    // Check both fields and show each problem under its own field.
+    const errors: FieldErrors = {};
+    if (!trimmed || trimmed.length > 200) errors.name = "Please give the building a name, like its street address (up to 200 characters).";
+    if (units === "" || !Number.isInteger(n) || n < 1 || n > 5000) errors.units = "Please enter how many units the building has (1 to 5,000).";
+    setFieldErrors(errors);
+    if (errors.name || errors.units) {
+      document.getElementById(errors.name ? `${id}-name` : `${id}-units`)?.focus();
+      return;
+    }
     setBusy(true);
     const { data, error } = await backend().rpc("create_building", { name: trimmed, city: "Toronto", declared_units: n });
     setBusy(false);
@@ -70,8 +79,14 @@ function NewBuilding() {
             maxLength={200}
             placeholder="e.g. 120 Example Avenue"
             className={inputCls}
-            aria-describedby={`${id}-name-hint`}
+            aria-invalid={!!fieldErrors.name}
+            aria-describedby={fieldErrors.name ? `${id}-name-err ${id}-name-hint` : `${id}-name-hint`}
           />
+          {fieldErrors.name && (
+            <p id={`${id}-name-err`} className="mt-1 text-sm text-brick-700" data-testid="building-name-error">
+              {fieldErrors.name}
+            </p>
+          )}
           <p id={`${id}-name-hint`} className="mt-1 text-sm text-ink-soft">
             Members of the building see this name. Use something your neighbours will recognise.
           </p>
@@ -91,8 +106,14 @@ function NewBuilding() {
             onChange={(e) => setUnits(e.target.value.replace(/[^\d]/g, ""))}
             placeholder="e.g. 24"
             className={inputCls}
-            aria-describedby={`${id}-units-hint`}
+            aria-invalid={!!fieldErrors.units}
+            aria-describedby={fieldErrors.units ? `${id}-units-err ${id}-units-hint` : `${id}-units-hint`}
           />
+          {fieldErrors.units && (
+            <p id={`${id}-units-err`} className="mt-1 text-sm text-brick-700" data-testid="building-units-error">
+              {fieldErrors.units}
+            </p>
+          )}
           <p id={`${id}-units-hint`} className="mt-1 text-sm text-ink-soft">
             Your best guess is fine. If more people share than there are units, everyone sees a warning.
           </p>

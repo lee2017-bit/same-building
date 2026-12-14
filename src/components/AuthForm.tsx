@@ -5,6 +5,7 @@ import { backend, backendConfigured, friendlyAuthError } from "@/lib/backend";
 import { notifySessionChanged } from "@/lib/useSession";
 
 type Mode = "signin" | "signup";
+type FieldErrors = { email?: string; password?: string };
 
 /**
  * Email + password with the Gen 3 SDK (`backend.auth.signUp.email` / `signIn.email`).
@@ -20,6 +21,7 @@ export default function AuthForm({ next, onSignedIn, intro }: { next: string; on
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
 
@@ -32,12 +34,13 @@ export default function AuthForm({ next, onSignedIn, intro }: { next: string; on
       setError("The app isn't connected to its backend right now.");
       return;
     }
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setError("Please enter a valid email address.");
-      return;
-    }
-    if (password.length < 8) {
-      setError("Passwords are at least 8 characters.");
+    // Check both fields and show each problem under its own field.
+    const errors: FieldErrors = {};
+    if (!/^\S+@\S+\.\S+$/.test(email)) errors.email = "Please enter a valid email address.";
+    if (password.length < 8) errors.password = "Passwords are at least 8 characters.";
+    setFieldErrors(errors);
+    if (errors.email || errors.password) {
+      document.getElementById(errors.email ? `${id}-email` : `${id}-password`)?.focus();
       return;
     }
     setBusy(true);
@@ -104,6 +107,7 @@ export default function AuthForm({ next, onSignedIn, intro }: { next: string; on
             onClick={() => {
               setMode(m);
               setError(null);
+              setFieldErrors({});
             }}
             className={`rounded-full px-3 py-2 text-sm font-semibold ${mode === m ? "bg-white text-ink shadow" : "text-ink-soft"}`}
           >
@@ -125,8 +129,15 @@ export default function AuthForm({ next, onSignedIn, intro }: { next: string; on
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={!!fieldErrors.email}
+            aria-describedby={fieldErrors.email ? `${id}-email-err` : undefined}
             className={inputCls}
           />
+          {fieldErrors.email && (
+            <p id={`${id}-email-err`} className="mt-1 text-sm text-brick-700" data-testid="email-error">
+              {fieldErrors.email}
+            </p>
+          )}
         </div>
         <div>
           <label htmlFor={`${id}-password`} className="font-semibold">
@@ -141,9 +152,15 @@ export default function AuthForm({ next, onSignedIn, intro }: { next: string; on
             minLength={8}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            aria-describedby={`${id}-pw-hint`}
+            aria-invalid={!!fieldErrors.password}
+            aria-describedby={fieldErrors.password ? `${id}-pw-err ${id}-pw-hint` : `${id}-pw-hint`}
             className={inputCls}
           />
+          {fieldErrors.password && (
+            <p id={`${id}-pw-err`} className="mt-1 text-sm text-brick-700" data-testid="password-error">
+              {fieldErrors.password}
+            </p>
+          )}
           <p id={`${id}-pw-hint`} className="mt-1 text-sm text-ink-soft">
             At least 8 characters.
           </p>

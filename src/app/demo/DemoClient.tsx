@@ -6,21 +6,63 @@ import Facade from "@/components/Facade";
 import RentForm from "@/components/RentForm";
 import ResultsPanel from "@/components/ResultsPanel";
 import { backend, backendConfigured, friendlyDataError } from "@/lib/backend";
+import { DEMO_BUILDING, DEMO_ROWS, demoPreviewLocal } from "@/lib/demoSample";
 import { GUIDELINE_PCT_2026 } from "@/lib/format";
 import type { DemoPreview } from "@/lib/types";
 
-const DEMO_UNITS = 24;
-const DEMO_EXISTING = 4;
-const DEMO_K = 5;
+const DEMO_UNITS = DEMO_BUILDING.declared_units;
+const DEMO_EXISTING = DEMO_ROWS.length;
+const DEMO_K = DEMO_BUILDING.k;
+/** How long to wait for demo_preview before working the result out in the browser. */
+const BACKEND_TIMEOUT_MS = 8000;
+
+type Args = { current_rent: number; new_rent: number; bedrooms: number };
+type Outcome = { kind: "ok"; data: DemoPreview } | { kind: "unreachable" } | { kind: "error"; error: { message?: string; code?: string } };
+
+/**
+ * Calls demo_preview. "unreachable" means the backend couldn't answer (not configured, network
+ * error, timeout, or a 5xx); a 4xx (the backend refused the input) is a real error.
+ */
+async function callDemoPreview(args: Args): Promise<Outcome> {
+  if (!backendConfigured()) return { kind: "unreachable" };
+  const ctrl = new AbortController();
+  const timeout = new Promise<never>((_, reject) => {
+    ctrl.signal.addEventListener("abort", () => reject(new Error("timeout")));
+  });
+  const timer = setTimeout(() => ctrl.abort(), BACKEND_TIMEOUT_MS);
+  try {
+    const res = await Promise.race([backend().rpc("demo_preview", args).abortSignal(ctrl.signal), timeout]);
+    if (!res.error) return { kind: "ok", data: res.data as DemoPreview };
+    if (res.status === 0 || res.status >= 500) return { kind: "unreachable" };
+    return { kind: "error", error: res.error };
+  } catch {
+    return { kind: "unreachable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export default function DemoClient() {
   const [preview, setPreview] = useState<DemoPreview | null>(null);
+  // True when the server didn't answer and the result was worked out in this browser.
+  const [computedLocally, setComputedLocally] = useState(false);
 
   async function run({ current, next, bedrooms }: { current: number; next: number; bedrooms: number }) {
-    if (!backendConfigured()) throw new Error("The demo isn't connected to its backend right now.");
-    const { data, error } = await backend().rpc("demo_preview", { current_rent: current, new_rent: next, bedrooms });
-    if (error) throw new Error(friendlyDataError(error));
-    setPreview(data as DemoPreview);
+    const outcome = await callDemoPreview({ current_rent: current, new_rent: next, bedrooms });
+    if (outcome.kind === "error") throw new Error(friendlyDataError(outcome.error));
+    if (outcome.kind === "ok") {
+      setComputedLocally(false);
+      setPreview(outcome.data);
+      return;
+    }
+    let local: DemoPreview;
+    try {
+      local = demoPreviewLocal(current, next, bedrooms);
+    } catch (err) {
+      throw new Error(friendlyDataError({ message: err instanceof Error ? err.message : "" }));
+    }
+    setComputedLocally(true);
+    setPreview(local);
   }
 
   const lit = preview?.n_submitted ?? DEMO_EXISTING;
@@ -74,6 +116,11 @@ export default function DemoClient() {
               <p className="mt-1 text-sm text-ink-soft">
                 The demo calculated this picture on the fly and kept nothing. In a real building, only rounded bands are saved, with no name on them.
               </p>
+              {computedLocally && (
+                <p className="mt-2 text-sm font-semibold text-ink" data-testid="demo-fallback">
+                  The server didn&apos;t answer, so this result was worked out in your browser from the same sample data.
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-3">
                 <button
                   type="button"

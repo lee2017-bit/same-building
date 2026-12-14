@@ -2,18 +2,15 @@
 
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
+import BuildingNotFound from "@/components/BuildingNotFound";
 import RequireSignIn from "@/components/RequireSignIn";
 import BuildingClient from "./BuildingClient";
 
 export default function BuildingPage() {
   const { id } = useParams<{ id: string }>();
   const n = Number(id);
-  if (!Number.isInteger(n) || n <= 0) {
-    return (
-      <p role="alert" className="mx-auto max-w-xl px-4 py-10 text-brick-800">
-        That isn&apos;t a building address we recognise.
-      </p>
-    );
+  if (!/^\d+$/.test(id ?? "") || !Number.isSafeInteger(n) || n <= 0) {
+    return <BuildingNotFound detail="That isn't a building address we recognise. The link may be mistyped or cut short." />;
   }
   return (
     <RequireSignIn>
