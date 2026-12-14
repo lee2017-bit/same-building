@@ -10,9 +10,6 @@ on:
         description: "status | deployments | resume | logs | deploy-production"
         required: true
         default: status
-  push:
-    branches: [main]
-    paths: [ops/request.txt]
   schedule:
     - cron: "17 3 * * *" # daily: keep the backend in use and resume it if the free plan paused it
 
@@ -35,7 +32,6 @@ jobs:
         id: task
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then t="${{ github.event.inputs.task }}";
-          elif [ "${{ github.event_name }}" = "push" ]; then t="$(head -n1 ops/request.txt | tr -cd 'a-z-')";
           else t="keepalive"; fi
           case "$t" in status|deployments|resume|logs|deploy-production|keepalive) ;; *) echo "unknown task: $t"; exit 1;; esac
           echo "task=$t" >> "$GITHUB_OUTPUT"; echo "task: $t"
@@ -66,7 +62,7 @@ jobs:
         if: steps.task.outputs.task == 'keepalive' || steps.task.outputs.task == 'status'
         run: |
           aws amplifygen3 deployment list --app "$APP" --output json > deps.json || true
-          for id in $(jq -r '[.. | objects | select(has("DeploymentId") or has("Id"))] | map(.DeploymentId // .Id) | unique | .[]' deps.json 2>/dev/null | head -n 4); do
+          for id in $(aws amplifygen3 deployment list --app "$APP" | awk '/\(ACTIVE\)/{print $1}'); do
             aws amplifygen3 deployment get --app "$APP" --id "$id" --output json > d.json 2>/dev/null || continue
             url=$(jq -r '[.. | objects | select(.Key? == "AMPLIFY_BACKEND_URL") | .Value][0] // empty' d.json)
             key=$(jq -r '[.. | objects | select(.Key? == "AMPLIFY_BACKEND_PUBLISHABLE_KEY") | .Value][0] // empty' d.json)

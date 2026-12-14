@@ -6,5 +6,5 @@ this repository's `main` branch and can only use Amplify Gen 3 (no deletes) and 
 
 - Daily: checks the backend, resumes it if the free plan paused it, and makes one
   `demo_preview` call per environment so the backend counts as used.
-- On demand: write one task (`status`, `deployments`, `resume`, `logs`, `deploy-production`)
-  into `ops/request.txt` and push to `main`, or run the workflow by hand.
+- On demand: run the workflow by hand (Actions → ops → Run workflow) with a task:
+  `status`, `deployments`, `resume`, `logs` or `deploy-production`.
