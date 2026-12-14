@@ -1,0 +1,88 @@
+name: ops
+
+# Read-mostly operations on the deployed Amplify Gen 3 app, using short-lived
+# credentials from GitHub's OIDC token (no AWS keys stored anywhere).
+# The IAM role trusts only this repository's main branch.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "status | deployments | resume | logs | deploy-production"
+        required: true
+        default: status
+  push:
+    branches: [main]
+    paths: [ops/request.txt]
+  schedule:
+    - cron: "17 3 * * *" # daily: keep the backend in use and resume it if the free plan paused it
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency: ops
+
+jobs:
+  ops:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      APP: same-building
+      AWS_REGION: ap-southeast-2
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the task
+        id: task
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then t="${{ github.event.inputs.task }}";
+          elif [ "${{ github.event_name }}" = "push" ]; then t="$(head -n1 ops/request.txt | tr -cd 'a-z-')";
+          else t="keepalive"; fi
+          case "$t" in status|deployments|resume|logs|deploy-production|keepalive) ;; *) echo "unknown task: $t"; exit 1;; esac
+          echo "task=$t" >> "$GITHUB_OUTPUT"; echo "task: $t"
+      - name: Install the latest AWS CLI v2 (amplifygen3)
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -sSfo awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+          unzip -q awscliv2.zip && sudo ./aws/install --update
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::355827190989:role/same-building-github-ops
+          aws-region: ap-southeast-2
+      - name: Status
+        run: aws amplifygen3 app get --app "$APP"
+      - name: Deployments
+        if: steps.task.outputs.task == 'deployments' || steps.task.outputs.task == 'status'
+        run: aws amplifygen3 deployment list --app "$APP"
+      - name: Resume the backend if paused (and on request)
+        if: steps.task.outputs.task == 'resume' || steps.task.outputs.task == 'keepalive'
+        run: |
+          s=$(aws amplifygen3 app get --app "$APP" --output json | jq -r '.Backend.Status // .App.Backend.Status // "unknown"')
+          echo "backend status: $s"
+          if [ "$s" = "PAUSED" ] || [ "${{ steps.task.outputs.task }}" = "resume" -a "$s" != "READY" ]; then
+            aws amplifygen3 backend resume --app "$APP" --env production || true
+            aws amplifygen3 backend resume --app "$APP" --env preview || true
+          fi
+      - name: Keep the backend in use (one demo_preview call per environment's backend)
+        if: steps.task.outputs.task == 'keepalive' || steps.task.outputs.task == 'status'
+        run: |
+          aws amplifygen3 deployment list --app "$APP" --output json > deps.json || true
+          for id in $(jq -r '[.. | objects | select(has("DeploymentId") or has("Id"))] | map(.DeploymentId // .Id) | unique | .[]' deps.json 2>/dev/null | head -n 4); do
+            aws amplifygen3 deployment get --app "$APP" --id "$id" --output json > d.json 2>/dev/null || continue
+            url=$(jq -r '[.. | objects | select(.Key? == "AMPLIFY_BACKEND_URL") | .Value][0] // empty' d.json)
+            key=$(jq -r '[.. | objects | select(.Key? == "AMPLIFY_BACKEND_PUBLISHABLE_KEY") | .Value][0] // empty' d.json)
+            [ -n "$url" ] && [ -n "$key" ] || continue
+            curl -s -o /dev/null -w "$id $url demo_preview %{http_code}\n" --max-time 60 -X POST "$url/rest/rpc/demo_preview" \
+              -H "apikey: $key" -H "Content-Type: application/json" \
+              -d '{"current_rent":2000,"new_rent":2050,"bedrooms":1}' || true
+          done
+      - name: Recent logs
+        if: steps.task.outputs.task == 'logs'
+        run: |
+          for g in $(aws logs describe-log-groups --log-group-name-prefix "/aws/amplifygen3/$APP" --query 'logGroups[].logGroupName' --output text); do
+            echo "== $g"; aws logs tail "$g" --since 2h --format short | tail -n 200 || true
+          done
+      - name: Deploy production from main (on request only)
+        if: steps.task.outputs.task == 'deploy-production'
+        run: |
+          npm ci
+          aws amplifygen3 deploy --app "$APP" -e production
