@@ -6,6 +6,8 @@ Same Building is a small web app for **Toronto tenants who got a rent increase n
 
 Neighbours join their building with a private invite link and each enter their current rent and new rent once. Nobody — not neighbours, not other users — can see anyone's numbers. When **5** neighbours have shared, everyone in the building sees the same picture: the middle rent band, the spread of increases (as bands), and how many units are above Ontario's guideline.
 
+**Live:** https://same-building.amplify.app — try the demo building, no sign-in.
+
 There is a **demo building** (fictional "88 Cedar Row, Toronto", labelled *Sample data*) that anyone can try without signing in. Nothing typed there is stored.
 
 ## Why
@@ -18,16 +20,22 @@ Same Building is not legal advice.
 
 ## Screenshots
 
-_Placeholder._ The CI run (`.github/workflows/test.yml`) saves full-page screenshots at 390×844 and 1280×800 as the `screenshots` artifact: landing, demo (before/after), a building while locked and after it unlocks, and the privacy page.
+| Landing | Demo, after your window lights up |
+|---|---|
+| ![Landing](docs/screenshots/landing-1280x800.jpg) | ![Demo after](docs/screenshots/demo-after-1280x800.jpg) |
 
-<!-- e.g. ![Demo, after](docs/screenshots/demo-after-390x844.png) -->
+| Demo on a phone | A real building after 5 neighbours shared |
+|---|---|
+| ![Demo on a phone](docs/screenshots/demo-before-390x844.jpg) | ![Building unlocked](docs/screenshots/building-unlocked-390x844.jpg) |
+
+Screenshots are taken by the end-to-end tests in CI (fictional data, test accounts).
 
 ## Architecture
 
 | Part | What it is |
 |---|---|
 | Frontend | Next.js 15 App Router (`src/app`), Tailwind CSS 4, fonts via `next/font`. All data access is client-side through `@aws-amplifygen3/backend-client-js`, with the backend URL and publishable key inlined at build time (`next.config.ts`). |
-| Hosting | AWS Amplify Gen 3 (`amplify.jsonc`, built with `@aws-amplifygen3/adapter-nextjs`). **Not deployed yet** — everything has been run on the local stack only. |
+| Hosting | AWS Amplify Gen 3 (`amplify.jsonc`, built with `@aws-amplifygen3/adapter-nextjs`), deployed from GitHub: `main` → production (https://same-building.amplify.app), other branches → preview. Region ap-southeast-2, Amplify Basic plan ($0). |
 | Backend | Amplify Gen 3 backend: managed Postgres, sign-in (email + password, Better Auth), and the Data API (PostgREST-compatible) with row level security. Schema, policies and functions are in `migrations/`; see [`docs/BACKEND.md`](docs/BACKEND.md). |
 | Notice reader | `src/app/api/read-notice/route.ts`: reads a photo of an N1 notice with Amazon Bedrock (Nova Lite, multimodal) through the Amplify Gen 3 `bedrock` integration, using the AI SDK's Bedrock provider (Converse API). The image stays in memory and is never stored; requests are rate-limited per IP; without Bedrock configured it answers `503` and the UI falls back to typing the numbers. |
 
@@ -87,6 +95,15 @@ CI (`.github/workflows/test.yml`) runs all of the above on GitHub Actions with t
 ## How it was built
 
 Built with [Claude Code](https://claude.com/claude-code) and the Agent Toolkit for AWS (`aws-core` plugin, `aws-amplify` skill), which supplied the Amplify Gen 3 patterns used here: the local stack, migrations with grants and RLS, the "public counts over private rows" definer-function pattern, the client SDK and sign-in flow, and the Bedrock integration. Readable excerpts of the agent sessions are in [`docs/agent-logs/`](docs/agent-logs/).
+
+- The plugin is enabled for this repository in [`.claude/settings.json`](.claude/settings.json) (`aws-core@agent-toolkit-for-aws`), installed from the toolkit's own marketplace (`aws/agent-toolkit-for-aws`).
+- Each build step was a Claude Code run in this repository that invoked the `aws-core:aws-amplify` skill: 01 scaffold, 02 backend and privacy tests, 03 frontend and notice reader, 04 fixes after a review of the live site.
+- The product spec and threat model ([`docs/SPEC.md`](docs/SPEC.md)) were written first; every change was reviewed and checked in a headless browser against the deployed app.
+
+## Operations and cost
+
+- [`ops/`](ops/README.md): a GitHub Actions workflow with a short-lived OIDC role (no stored AWS keys) checks the app daily and resumes the backend if the free plan pauses it after a quiet week.
+- Measured in December 2026: Amplify Basic plan $0 (backend used 1.79 of 100 free capacity hours this month); Amazon Bedrock Nova Lite is billed per notice read, a fraction of a cent each.
 
 ## License
 
