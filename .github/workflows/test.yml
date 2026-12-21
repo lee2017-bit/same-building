@@ -66,6 +66,7 @@ jobs:
           name: screenshots
           path: e2e-screenshots/
           if-no-files-found: warn
+          retention-days: 3
       - name: Upload Playwright traces on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -73,6 +74,7 @@ jobs:
           name: playwright-traces
           path: test-results/
           if-no-files-found: ignore
+          retention-days: 3
       - name: Build
         run: npm run build
       - name: Stack logs on failure
