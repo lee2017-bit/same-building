@@ -45,6 +45,8 @@ Screenshots are taken by the end-to-end tests in CI (fictional data, test accoun
 
 ## Architecture
 
+![A number goes in, only a group answer comes out](docs/article/architecture.png)
+
 | Part | What it is |
 |---|---|
 | Frontend | Next.js 15 App Router (`src/app`), Tailwind CSS 4, fonts via `next/font`. All data access is client-side through `@aws-amplifygen3/backend-client-js`, with the backend URL and publishable key inlined at build time (`next.config.ts`). |
