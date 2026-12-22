@@ -90,6 +90,7 @@ export default function BuildingClient({ id }: { id: number }) {
   const { building, hasSubmitted, summary } = state;
   const guideline = Number(summary.guideline_pct ?? GUIDELINE_PCT_2026);
   const unlocked = summary.status === "unlocked" && !!summary.snapshot;
+  const unlocksAt = summary.next_update_at ?? summary.k;
 
   async function submit({ current, next, bedrooms }: { current: number; next: number; bedrooms: number }) {
     const { data, error } = await backend().rpc("submit_rent", { building_id: id, current_rent: current, new_rent: next, bedrooms });
@@ -191,20 +192,20 @@ export default function BuildingClient({ id }: { id: number }) {
           <ResultsPanel
             unlocked={unlocked}
             nSubmitted={summary.n_submitted}
-            k={summary.k}
+            k={unlocksAt}
             guideline={guideline}
             snapshot={summary.snapshot}
             yours={yours}
             footnote={
               <p className="rounded-lg bg-paper p-3 text-sm text-ink-soft" data-testid="next-update">
                 These results are from when {summary.snapshot?.n} neighbours had shared. They update at {summary.next_update_at} submissions
-                (then 12, 16, 20…), not after every one, so nobody&apos;s number can be worked out from a change.
+                (then every few more), not after every one, so a change always mixes several new neighbours together.
               </p>
             }
           />
           {!unlocked && (
             <p className="text-sm text-ink-soft">
-              The picture unlocks at {summary.k} so that no single person&apos;s numbers can be seen. Share the invite link with more neighbours to get
+              The picture unlocks at {unlocksAt} so that no single person&apos;s numbers can be seen. Share the invite link with more neighbours to get
               there sooner.
             </p>
           )}

@@ -11,13 +11,16 @@ const threats = [
     who: "Another tenant in your building",
     protectedFrom: [
       "Seeing your rent or your increase.",
-      "Working out a newcomer's numbers from a change: results only update at 5, 8, 12, 16… submissions, values are rounded into bands, and there is never a lowest or highest value.",
+      "Reading one newcomer's numbers off a change: results only update at 5, 8, 12, 16… submissions, values are rounded into bands, and there is never a lowest or highest value.",
+      "Swapping one person for another: each update point is used only once. If someone withdraws and a new neighbour shares, the results don't change until the next, higher update point.",
       "Seeing who else joined or who has shared.",
     ],
     notProtectedFrom: [
       "Guessing, when everyone in a band is already known some other way.",
+      "Learning that a whole group is alike: if everyone who shared between two updates is above the guideline (or nobody is), the count shows it.",
+      "Someone who fills a group with fake accounts, so that only one real newcomer is left in it.",
       "Knowing that someone shared (the lit-window count is live), though never what they shared.",
-      "After someone withdraws, their numbers stay in the published results until the next update point, or until the building drops below 5 and locks again.",
+      "After someone withdraws, their numbers stay in the published results until the next, higher update point, or until the building drops below 5 and locks. A building that locks again reopens at the next update point it hasn't used yet (for example 8, not 5).",
     ],
   },
   {

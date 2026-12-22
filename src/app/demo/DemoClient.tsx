@@ -145,8 +145,8 @@ export default function DemoClient() {
             yours={preview?.your_bands}
             footnote={
               <p className="text-sm text-ink-soft">
-                Sample data: the four other neighbours are made up. In a real building, results update at 8 submissions, then 12, 16 and so on, so
-                nobody&apos;s number can be worked out from a change.
+                Sample data: the four other neighbours are made up. In a real building, results update at 8 submissions, then 12, 16 and so on,
+                so a change always mixes several new neighbours together.
               </p>
             }
           />

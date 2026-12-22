@@ -33,6 +33,7 @@ const sql = (q) => JSON.parse(cli(['db', 'query', q, '--output', 'json']))
 const RUN = randomBytes(4).toString('hex')
 const createdEmails = []
 let testBuildingId = null
+const extraBuildingIds = []
 
 async function makeUser(label) {
   const email = `sb-test-${RUN}-${label}@example.com`
@@ -97,6 +98,7 @@ const RENTS = [
 // ---------------------------------------------------------------- fixtures
 const anon = createClient(URL, KEY)
 let members = [] // m[0] creates the building, all 8 join and submit
+let extras = [] // 4 more, only for the buildings of the high-water-mark tests
 let outsider
 let inviteCode
 const withdrawCodes = []
@@ -104,14 +106,17 @@ const withdrawCodes = []
 before(async () => {
   for (let i = 0; i < RENTS.length; i++) members.push(await makeUser(`m${i + 1}`))
   outsider = await makeUser('outsider')
+  for (let i = 0; i < 4; i++) extras.push(await makeUser(`x${i + 1}`))
 })
 
 after(async () => {
-  if (testBuildingId != null) sql(`delete from public.buildings where id = ${Number(testBuildingId)}`) // cascades to its rows
+  for (const id of [testBuildingId, ...extraBuildingIds]) {
+    if (id != null) sql(`delete from public.buildings where id = ${Number(id)}`) // cascades to its rows
+  }
   for (const email of createdEmails) {
     try { cli(['backend', 'user', 'delete', '--email', email, '--yes']) } catch (e) { console.error(`could not delete ${email}: ${e.message}`) }
   }
-  console.log(`cleaned up: building ${testBuildingId}, users ${createdEmails.join(', ')}`)
+  console.log(`cleaned up: buildings ${[testBuildingId, ...extraBuildingIds].join(', ')}, users ${createdEmails.join(', ')}`)
 })
 
 // ---------------------------------------------------------------- anon
@@ -166,8 +171,8 @@ test('create_building returns the invite code once and stores only its hash', as
   const { data, error } = await members[0].client.from('buildings').select('id, name, city, declared_units, k, is_demo').eq('id', testBuildingId)
   assert.equal(error, null)
   assert.deepEqual(data, [{ id: testBuildingId, name: `Test Tower ${RUN}`, city: 'Toronto', declared_units: 6, k: 5, is_demo: false }])
-  // the hash and the creator id are not served, even to members
-  for (const col of ['invite_code_hash', 'created_by']) {
+  // the hash, the creator id and the high-water mark are not served, even to members
+  for (const col of ['invite_code_hash', 'created_by', 'published_n']) {
     const res = await members[0].client.from('buildings').select(col)
     assert.equal(res.error?.code, '42501', `${col} should not be readable`)
   }
@@ -231,6 +236,7 @@ test('summary is locked with 4 submissions', async () => {
   assert.equal(s.status, 'locked')
   assert.equal(s.n_submitted, 4)
   assert.equal(s.k, 5)
+  assert.equal(s.next_update_at, 5)
   assert.equal(s.snapshot, undefined)
   assert.deepEqual((await members[0].client.from('summaries').select('*')).data, [])
   // own membership now says has_submitted, and only that
@@ -304,6 +310,90 @@ test('falling below k locks the building again', async () => {
   const s = await summary()
   assert.equal(s.status, 'locked')
   assert.equal(s.n_submitted, 4)
+  assert.equal(s.next_update_at, 12, 'it already published at 8, so it unlocks again only at 12')
+})
+
+// ---------------------------------------------------------------- high-water mark (swap attack)
+// Each test has its own building; members[0] creates it, the others join and submit in order.
+async function newBuilding(label, people) {
+  const r = await rpcOk(people[0].client, 'create_building', { name: `${label} ${RUN}`, city: 'Toronto', declared_units: 30 })
+  extraBuildingIds.push(r.building_id)
+  for (const p of people.slice(1)) await rpcOk(p.client, 'join_building', { invite_code: r.invite_code })
+  return {
+    share: (p, [c, n, b]) => rpcOk(p.client, 'submit_rent', { building_id: r.building_id, current_rent: c, new_rent: n, bedrooms: b }),
+    summary: () => rpcOk(people[0].client, 'get_summary', { building_id: r.building_id }),
+    storedRow: async () => {
+      const { data, error } = await people[0].client.from('summaries').select('*').eq('building_id', r.building_id)
+      assert.equal(error, null)
+      return data
+    },
+  }
+}
+// The newcomer in the swap tests: far from everyone else, so a recomputed snapshot would differ.
+const NEWCOMER = [3000, 3600, 3] // +20%
+
+test('normal path: 5 -> 8 -> 12 each publish, nothing in between does', async () => {
+  const people = [...members, ...extras]
+  const b = await newBuilding('Normal Path', people)
+  const rents = people.map((_, i) => RENTS[i % RENTS.length])
+  let shown = null
+  for (let i = 0; i < people.length; i++) {
+    await b.share(people[i], rents[i])
+    const n = i + 1
+    if ([5, 8, 12].includes(n)) shown = expectedSnapshot(rents.slice(0, n))
+    const s = await b.summary()
+    assert.equal(s.status, shown ? 'unlocked' : 'locked', `at ${n}`)
+    assert.equal(s.next_update_at, n < 5 ? 5 : n < 8 ? 8 : n < 12 ? 12 : 16, `at ${n}`)
+    if (shown) assert.deepEqual(pick(s.snapshot, STAT_KEYS), shown, `at ${n}`)
+  }
+})
+
+test('swap attack at 8: withdraw, then a new member submits: the snapshot does not change', async () => {
+  const b = await newBuilding('Swap At Eight', [...members, ...extras.slice(0, 1)])
+  const codes = []
+  for (let i = 0; i < 8; i++) codes.push((await b.share(members[i], RENTS[i])).withdraw_code)
+  const before = await b.storedRow()
+  assert.equal(before.length, 1)
+  assert.equal(before[0].n, 8)
+
+  await rpcOk(members[2].client, 'withdraw_submission', { withdraw_code: codes[2] }) // 8 -> 7
+  assert.deepEqual(await b.storedRow(), before)
+  await b.share(extras[0], NEWCOMER) // 7 -> 8
+  const s = await b.summary()
+  assert.equal(s.n_submitted, 8)
+  assert.equal(s.next_update_at, 12)
+  // the whole row, published_at included: not even republished with the same numbers
+  assert.deepEqual(await b.storedRow(), before, 'the snapshot must not be recomputed at 8 again')
+  // and the swap would have been visible, so this test can fail
+  const swapped = RENTS.filter((_, i) => i !== 2).concat([NEWCOMER])
+  assert.notDeepEqual(expectedSnapshot(swapped), expectedSnapshot(RENTS))
+})
+
+test('swap attack at k: below 5 and back to 5 stays locked, until 8', async () => {
+  const people = [...members, ...extras.slice(0, 1)] // 9 people: one withdraws, so the count can reach 8
+  const b = await newBuilding('Swap At Five', people)
+  const codes = []
+  for (let i = 0; i < 5; i++) codes.push((await b.share(people[i], RENTS[i])).withdraw_code)
+  assert.equal((await b.summary()).status, 'unlocked')
+
+  await rpcOk(people[1].client, 'withdraw_submission', { withdraw_code: codes[1] }) // 5 -> 4
+  assert.equal((await b.summary()).status, 'locked')
+
+  const later = [NEWCOMER, RENTS[5], RENTS[6], RENTS[7]]
+  for (const [i, n] of [5, 6, 7].entries()) {
+    await b.share(people[5 + i], later[i])
+    const s = await b.summary()
+    assert.equal(s.n_submitted, n)
+    assert.equal(s.status, 'locked', `still locked at ${n}`)
+    assert.equal(s.snapshot, undefined)
+    assert.equal(s.next_update_at, 8)
+    assert.deepEqual(await b.storedRow(), [])
+  }
+  await b.share(people[8], later[3]) // 8
+  const s = await b.summary()
+  assert.equal(s.status, 'unlocked')
+  assert.equal(s.next_update_at, 12)
+  assert.deepEqual(pick(s.snapshot, STAT_KEYS), expectedSnapshot([RENTS[0], RENTS[2], RENTS[3], RENTS[4], ...later]))
 })
 
 // ---------------------------------------------------------------- storage (admin view)

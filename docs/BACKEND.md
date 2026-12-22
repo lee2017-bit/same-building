@@ -10,6 +10,7 @@ deviations from it are listed at the end.
 | `20261212120000_create_tables.sql` | 5 tables, RLS on each, policies, column-scoped read grants |
 | `20261212120100_create_functions.sql` | schema `private` (definer functions), `public` RPC wrappers, execute grants |
 | `20261212120200_seed_demo_building.sql` | the fictional demo building "88 Cedar Row, Toronto" with 4 synthetic submissions |
+| `20261222120000_publish_high_water_mark.sql` | `buildings.published_n` and new versions of `private.refresh_summary` / `private.get_summary`: each batch threshold publishes at most once (fixes the swap attack) |
 
 The demo building is in a migration, not `seed.sql`, because the deployed landing page needs
 it and `deploy` never runs `seed.sql` (the skill's rule: reference data a deployed app needs
@@ -22,7 +23,7 @@ RLS is enabled on every table. There are **no insert/update/delete grants** to `
 
 | Table | Columns | Data API access |
 |---|---|---|
-| `buildings` | `id` identity, `name`, `city`, `declared_units` int, `k` int default 5 (≥ 5), `invite_code_hash` text unique (sha256 hex), `is_demo` bool, `created_by` text default `auth.uid()` → `auth.user` on delete set null | `authenticated`, members of that building only; **columns** `id, name, city, declared_units, k, is_demo` only (hash and creator never served) |
+| `buildings` | `id` identity, `name`, `city`, `declared_units` int, `k` int default 5 (≥ 5), `invite_code_hash` text unique (sha256 hex), `is_demo` bool, `created_by` text default `auth.uid()` → `auth.user` on delete set null, `published_n` int default 0 (high-water mark: the largest `n` ever published) | `authenticated`, members of that building only; **columns** `id, name, city, declared_units, k, is_demo` only (hash, creator and `published_n` never served) |
 | `memberships` | `id`, `building_id` → buildings (cascade), `user_id` text default `auth.uid()` → `auth.user` (cascade), `has_submitted` bool default false, unique `(building_id, user_id)` | `authenticated`, own row only |
 | `submissions` | `id` uuid (random, so the key does not encode insert order), `building_id`, `rent_band` int, `increase_band` int, `above_guideline` bool, `bedrooms` int 0–5, `withdraw_hash` text unique. **No user id, no timestamp column.** | **none**: no grant and no policy, for `anon` and `authenticated` (a select answers `42501`) |
 | `summaries` | `building_id` pk, `n`, `published_at`, `median_rent_band`, `q1_increase_band`, `median_increase_band`, `q3_increase_band`, `above_guideline` int, `exceeds_declared_units` bool | `authenticated`, members of that building only |
@@ -54,15 +55,25 @@ in `public` make them callable as `backend.rpc('<name>', {...})`. `execute` is r
 | `join_building(invite_code)` | authenticated | `{building_id}`; idempotent. The demo building has no invite hash and can't be joined. |
 | `submit_rent(building_id, current_rent numeric, new_rent numeric, bedrooms int)` | authenticated, member, once | Stores bands only, flips the caller's `has_submitted`, refreshes the snapshot, and returns `{withdraw_code}` (`wd-<32 hex>`, shown once, only its hash stored, not linked to the account). A second call raises `already submitted`. Locks the building row, so concurrent submits serialize. |
 | `withdraw_submission(withdraw_code)` | authenticated, member of that submission's building | Deletes that submission and returns `{withdrawn, building_id}`. An unknown code and a non-member's call get the same `invalid withdraw code` error. `has_submitted` stays `true`: the submission isn't linked to an account, so withdrawing doesn't let anyone submit again. |
-| `get_summary(building_id)` | authenticated, member | `{status: 'locked', n_submitted, k, declared_units, exceeds_declared_units, guideline_pct}` or `{status: 'unlocked', …, next_update_at, snapshot: {n, published_at, median_rent_band, q1/median/q3_increase_band, above_guideline, exceeds_declared_units}}` |
+| `get_summary(building_id)` | authenticated, member | `{status: 'locked', n_submitted, k, declared_units, exceeds_declared_units, guideline_pct, next_update_at}` or `{status: 'unlocked', …, next_update_at, snapshot: {n, published_at, median_rent_band, q1/median/q3_increase_band, above_guideline, exceeds_declared_units}}` |
 | `demo_preview(current_rent, new_rent, bedrooms)` | **anon** and authenticated | What the demo building's summary would be with the visitor added as one more submission (the 5th): `{sample_data: true, building, status, n_submitted, k, your_bands, snapshot}`. Declared `STABLE`, so Postgres itself refuses any write inside it, and nothing is stored. |
 
 ### Snapshot rules
 
 - `private.refresh_summary` runs after every insert or delete on `submissions`, with the building row locked:
-  - count < k: the snapshot is **deleted** (locked again);
-  - count is a **batch threshold** (5, 8, 12, 16, 20, then 25, 30, …, and never below k): the snapshot is **recomputed**;
+  - count < k: the snapshot is **deleted** (locked again), but the high-water mark `buildings.published_n` is **kept**;
+  - count is a **batch threshold** (5, 8, 12, 16, 20, then 25, 30, …, and never below k) **strictly above `published_n`**: the snapshot is **recomputed** and `published_n` moves up to the count;
   - otherwise only `exceeds_declared_units` is refreshed. The statistics stay as they were.
+- **Why the high-water mark:** without it, a member could withdraw (8 → 7) and wait for one newcomer (7 → 8). The
+  snapshot was then recomputed with exactly one person swapped, and the change in `above_guideline` told whether the
+  newcomer is above the guideline. The same worked at k (5 → 4 → 5). Now each threshold publishes at most once per
+  building: after 8 the next publication is at 12, whatever happens in between, and a building that published at 5 and
+  fell below k unlocks again at 8, not 5.
+- `next_update_at` is the next threshold above `published_n`. It is returned while locked too, because a re-locked
+  building doesn't unlock at k. It tells members nothing beyond the largest `n` that was already shown to the building's members.
+- **Existing buildings** got their mark in the migration: the largest threshold not above the number of members who ever
+  submitted (`has_submitted` never resets), or the current snapshot's `n` if larger. That is exact without withdrawals
+  and can only delay the next update otherwise.
 - The statistics are `percentile_disc` (an actual band, never interpolated) at 0.25/0.5/0.75 and the
   count above the guideline. **No min or max** anywhere, and with n ≥ 5 the 0.25 and 0.75 positions are never
   the first or last row.
@@ -75,7 +86,7 @@ Copied from SPEC, with corrections in **bold**.
 
 | Who | Protected against | Not protected against |
 |---|---|---|
-| Another tenant | Seeing anyone's rent or increase; inferring a single newcomer (batching, bands, no min/max). **They also can't see who else is a member or who has submitted (memberships are own-row only), the invite hash, or the creator id.** | Inference when everyone in a band is known by other means. **The live count `n_submitted` is shown to members, so they learn *that* someone submitted (never the value). After a withdrawal, the withdrawn value stays in the published snapshot until the count next hits a threshold, in either direction, or falls below k (the snapshot is deleted then). Two snapshots at the same threshold, with one withdrawal and one new submission between them, differ by exactly those two rows.** |
+| Another tenant | Seeing anyone's rent or increase; inferring a single newcomer among real neighbours (batching, bands, no min/max), **including by withdrawing and waiting for one newcomer (each threshold publishes once). They also can't see who else is a member or who has submitted (memberships are own-row only), the invite hash, or the creator id.** | Inference when everyone in a band is known by other means. **The live count `n_submitted` is shown to members, so they learn *that* someone submitted (never the value). After a withdrawal, the withdrawn value stays in the published snapshot until the next threshold above the high-water mark, or until the count falls below k (the snapshot is deleted then). `above_guideline` is an exact count, so when everyone who joined between two snapshots has the same status, that status is revealed for all of them. An attacker whose own accounts fill the rest of a batch isolates the one real newcomer in it. Both are measured in [`PRIVACY_EVAL.md`](PRIVACY_EVAL.md).** |
 | Landlord posing as a tenant | Seeing individual values | Joining via a leaked invite link and seeing the same summary tenants see; submitting fake rows (mitigation: one submission per verified email; flag if submissions exceed declared unit count, **implemented as `exceeds_declared_units`. Note: email verification is off by default in `backend.auth` (`requireEmailVerification`); turn it on before launch or "verified email" is not true. Several email addresses still mean several submissions.**) |
 | App operator (DB admin) | Linking a value to a person through the schema (no user id on submissions, **random uuid keys**) | Correlating by insert order with database logs **or the physical row order / WAL, and the time `has_submitted` flipped**; reading banded values in bulk. **Exact rents travel in the `submit_rent` / `demo_preview` request body, so request-level logging or a debugging session could capture them; they are only never *stored*.** Stated plainly: this is not end-to-end encryption |
 | Database leak | Exact rents (only bands stored); **invite and withdraw codes (only sha256 of 122-bit random codes stored)** | Banded values per building **(rent band, increase band, above-guideline flag, bedrooms)** |
@@ -90,6 +101,8 @@ Copied from SPEC, with corrections in **bold**.
 3. SPEC says members can read `buildings` with the invite code hash. Column grants now hide
    `invite_code_hash` and `created_by` from everyone on the Data API.
 4. Withdrawing doesn't reset `has_submitted` (see above).
+5. SPEC says summaries are recomputed at the batch thresholds. Each threshold now publishes at most once per building
+   (the high-water mark, see Snapshot rules).
 
 ## Running it locally
 
@@ -106,11 +119,11 @@ npm run test:privacy                   # = node --test --test-concurrency=1 test
 ```
 
 `tests/privacy.test.mjs` reads `local.endpoint` from `amplify.local.json` and uses the
-publishable key `hpk_v1.local`, and it refuses to run against a non-local URL. It creates 9 throwaway
-users (`sb-test-<run>-m1..m8@example.com` plus an outsider) with `aws amplifygen3 local backend
+publishable key `hpk_v1.local`, and it refuses to run against a non-local URL. It creates 13 throwaway
+users (`sb-test-<run>-m1..m8` and `-x1..x4@example.com`, plus an outsider) with `aws amplifygen3 local backend
 user create --email-verified`, using a random password piped on stdin. It signs each one in with
 `@aws-amplifygen3/backend-client-js` (one client per user) and runs every access check through the
-Data API as `anon` or as that user. At the end it deletes its test building by key (which cascades)
+Data API as `anon` or as that user. At the end it deletes its test buildings by key (which cascades)
 and deletes each test user. Only the two storage checks at the end use `local db query`, which runs
 as the admin and bypasses RLS.
 
@@ -125,4 +138,10 @@ What it proves:
 - a second submit by the same member fails;
 - withdraw works once with the code; a wrong code fails, and a valid code used by a non-member fails;
 - dropping below k locks the building again;
+- the normal path publishes at 5, 8 and 12 and nowhere in between;
+- swap attack at 8 (one withdraws, a new member submits): the stored snapshot row is unchanged, `published_at` included;
+- swap attack at k (5 → 4 → 5): the building stays locked at 5, 6 and 7 and unlocks at 8;
+- members can't read `published_n`;
 - `submissions` has no user id or timestamp column, stores only bands and 64-hex hashes, and RLS is on for every `public` table.
+
+`npm run eval:privacy` needs no backend: it simulates attacks on these rules and writes [`PRIVACY_EVAL.md`](PRIVACY_EVAL.md).

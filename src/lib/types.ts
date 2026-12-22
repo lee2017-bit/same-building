@@ -19,6 +19,7 @@ export type Summary = {
   declared_units: number;
   exceeds_declared_units: boolean;
   guideline_pct: number | string;
+  /** The count at which results are next published. While locked: when the building unlocks (k, or later if it was unlocked before). */
   next_update_at?: number;
   snapshot?: Snapshot;
 };

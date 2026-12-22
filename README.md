@@ -10,6 +10,19 @@ Neighbours join their building with a private invite link and each enter their c
 
 There is a **demo building** (fictional "88 Cedar Row, Toronto", labelled *Sample data*) that anyone can try without signing in. Nothing typed there is stored.
 
+## Measured: existing way vs Same Building
+
+An attacker sees every published result, knows who joined since the last one, withdraws their own numbers and waits for the next neighbour to share. What can they be certain of about that newcomer? (**Simulated data**: 1,000 fictional buildings, 5,323 targeted newcomers.)
+
+| | Exact rent recovered | Above-guideline status revealed | Increase pinned to one band |
+|---|---|---|---|
+| Shared sheet with a live average (existing way) | 100.0% | 100.0% | 100.0% |
+| Our bands, updated after every submission | 0.0% | 100.0% | 7.1% |
+| Same Building before the fix | 0.0% | 100.0% | 8.9% |
+| **Same Building now** | **0.0%** | **34.9%** | **0.9%** |
+
+It is not zero: the count above the guideline is exact, so a group of newcomers who are all alike gives itself away. Without any withdrawal, that reveals the status of 41.7% of neighbours. An attacker who fills a batch with fake accounts still learns the one real newcomer's status every time. Method, assumptions and limits: [`docs/PRIVACY_EVAL.md`](docs/PRIVACY_EVAL.md). Rerun: `npm run eval:privacy`.
+
 ## Why
 
 - Neighbours won't post their rent in a group chat. Rent is private.
@@ -59,7 +72,7 @@ Full details and the honest threat model: the in-app [`/privacy`](src/app/privac
 
 - **Bands, not values.** Only a $100 rent band, a whole-point increase band, an "above the guideline" flag and bedrooms are stored. Exact numbers are never stored (they do pass through the request that submits them).
 - **No link to people.** Submissions have no user id, no timestamp column and random ids. Nobody can read the submissions table through the Data API; writes and summaries go through database functions that check membership.
-- **k = 5, batched updates.** The summary is hidden until 5 submissions, then only recomputed at 5, 8, 12, 16, 20, 25…, so a single newcomer's numbers can't be read off a change. No minimum or maximum is ever shown.
+- **k = 5, batched updates.** The summary is hidden until 5 submissions, then only recomputed at 5, 8, 12, 16, 20, 25…, and each of those points publishes once per building, so withdrawing and waiting for one newcomer doesn't trigger a new result. No minimum or maximum is ever shown.
 - **One-time codes.** Invite and withdraw codes are shown once; only their SHA-256 hashes are stored.
 - **Photos are not kept.** The notice photo is processed in memory by the server route and discarded.
 - **Limits, stated plainly.** This is not end-to-end encryption: the operator could read banded values in bulk and might correlate rows by insert order with database logs. Several email addresses still mean several submissions (the app flags when submissions exceed the declared unit count). Email verification is **on** (`"requireEmailVerification": true` in `amplify.jsonc`), so each account needs a real inbox.
@@ -79,7 +92,8 @@ Open the URL it prints (http://localhost:3000). Sign-up emails, if verification 
 
 ```bash
 npm run lint
-npm run test:unit                  # pure helpers, no backend
+npm run test:unit                  # pure helpers and the evaluation's rules, no backend
+npm run eval:privacy               # simulated attacks, no backend; rewrites docs/PRIVACY_EVAL.md
 npm run test:privacy               # RLS / batching / privacy rules, against the local stack
 npx playwright install chromium
 npm run test:e2e                   # against the dev server `local run` started (E2E_BASE_URL, default http://localhost:3000)
@@ -97,8 +111,8 @@ CI (`.github/workflows/test.yml`) runs all of the above on GitHub Actions with t
 Built with [Claude Code](https://claude.com/claude-code) and the Agent Toolkit for AWS (`aws-core` plugin, `aws-amplify` skill), which supplied the Amplify Gen 3 patterns used here: the local stack, migrations with grants and RLS, the "public counts over private rows" definer-function pattern, the client SDK and sign-in flow, and the Bedrock integration. Readable excerpts of the agent sessions are in [`docs/agent-logs/`](docs/agent-logs/).
 
 - The plugin is enabled for this repository in [`.claude/settings.json`](.claude/settings.json) (`aws-core@agent-toolkit-for-aws`), installed from the toolkit's own marketplace (`aws/agent-toolkit-for-aws`).
-- Each build step was a Claude Code run in this repository that invoked the `aws-core:aws-amplify` skill: 01 scaffold, 02 backend and privacy tests, 03 frontend and notice reader, 04 fixes after a review of the live site.
-- The product spec and threat model ([`docs/SPEC.md`](docs/SPEC.md)) were written first; every change was reviewed and checked in a headless browser against the deployed app.
+- Each build step was a Claude Code run in this repository that invoked the `aws-core:aws-amplify` skill: 01 scaffold, 02 backend and privacy tests, 03 frontend and notice reader, 04 fixes after a review of the live site, 05 privacy evaluation and the swap-attack fix.
+- The product spec and threat model ([`docs/SPEC.md`](docs/SPEC.md)) were written first, also with Claude Code. The author chose the problem and approved the design; Claude Code wrote the code, tests and docs; AI reviewers tested the live site in a headless browser.
 
 ## Operations and cost
 
