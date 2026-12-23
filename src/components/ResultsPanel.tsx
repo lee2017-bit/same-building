@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import BandChart from "./BandChart";
 import Padlock from "./Padlock";
-import { compareSentence, increaseBandLabel, middleHalfLabel, rentBandLabel } from "@/lib/format";
+import { GUIDELINE_YEAR, compareSentence, increaseBandLabel, middleHalfLabel, rentBandLabel } from "@/lib/format";
 import type { Snapshot, YourBands } from "@/lib/types";
 
 type Props = {
@@ -56,7 +56,7 @@ export default function ResultsPanel({ unlocked, nSubmitted, k, guideline, snaps
               </dd>
             </div>
             <div className="rounded-xl bg-paper p-4">
-              <dt className="text-sm text-ink-soft">Above Ontario&apos;s {guideline}% guideline</dt>
+              <dt className="text-sm text-ink-soft">Above Ontario&apos;s {GUIDELINE_YEAR} guideline ({guideline}%)</dt>
               <dd className="mt-1 font-display text-2xl font-semibold" data-testid="above-guideline">
                 {snapshot.above_guideline} of {snapshot.n}
               </dd>
@@ -91,10 +91,14 @@ export default function ResultsPanel({ unlocked, nSubmitted, k, guideline, snaps
           {yours && (
             <p className="rounded-xl border-l-4 border-glow-500 bg-glow-200/40 p-4 text-ink" data-testid="compare-sentence">
               {compareSentence(yours.increase_band, snapshot.median_increase_band)}{" "}
-              {yours.above_guideline ? `It is above the ${guideline}% guideline.` : `It is not above the ${guideline}% guideline.`}
+              {`It is ${yours.above_guideline ? "above" : "not above"} the ${GUIDELINE_YEAR} guideline (${guideline}%).`}
             </p>
           )}
 
+          <p className="text-sm text-ink-soft" data-testid="guideline-year">
+            The {GUIDELINE_YEAR} guideline is for increases that take effect in {GUIDELINE_YEAR}. An increase that took effect in 2026 has a 2.1%
+            guideline instead.
+          </p>
           <p className="text-sm text-ink-soft">
             Shown in bands only ($100 rent bands, 1-point increase bands). No lowest or highest value is ever shown, so nobody&apos;s
             number stands out.

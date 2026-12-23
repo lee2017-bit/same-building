@@ -1,5 +1,5 @@
 import { axisRange, besideLabel, centeredLabel, textWidth, tickStep, ticks as tickValues } from "@/lib/chartScale";
-import { increaseBandLabel, middleHalfLabel } from "@/lib/format";
+import { GUIDELINE_YEAR, increaseBandLabel, middleHalfLabel } from "@/lib/format";
 
 type Props = {
   q1: number;
@@ -45,7 +45,7 @@ export default function BandChart({ q1, median, q3, guideline, yours }: Props) {
 
   // guideline label beside its line, flipped to the left near the right edge
   const gX = x(guideline);
-  const gText = `guideline ${guideline}%`;
+  const gText = `${GUIDELINE_YEAR} guideline ${guideline}%`;
   const gLabel = besideLabel(gX, 4, textWidth(gText, 10, true), EDGE, W - EDGE);
 
   // the visitor's band: in place, or at the edge with an arrow when it's off the axis
@@ -68,7 +68,7 @@ export default function BandChart({ q1, median, q3, guideline, yours }: Props) {
   const desc =
     `Half of the building's increases are between ${middleHalfLabel(q1, q3)}. ` +
     `The middle increase is in the ${increaseBandLabel(median)} band. ` +
-    `Ontario's guideline is ${guideline}%.` +
+    `Ontario's ${GUIDELINE_YEAR} guideline is ${guideline}%.` +
     (yours != null ? ` Your increase is in the ${increaseBandLabel(yours)} band.` : "");
 
   return (
@@ -120,7 +120,7 @@ export default function BandChart({ q1, median, q3, guideline, yours }: Props) {
           <span className="inline-block h-3 w-3 rounded-sm bg-brick-500" aria-hidden /> middle increase
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-0 w-5 border-t-2 border-dashed border-moss-600" aria-hidden /> Ontario guideline
+          <span className="inline-block h-0 w-5 border-t-2 border-dashed border-moss-600" aria-hidden /> Ontario {GUIDELINE_YEAR} guideline
         </span>
       </figcaption>
     </figure>

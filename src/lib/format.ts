@@ -1,6 +1,8 @@
 // Pure formatting helpers (no imports, so the unit tests can run them with plain Node).
 
-export const GUIDELINE_PCT_2026 = 2.1;
+/** Ontario's rent increase guideline, for increases that take effect in GUIDELINE_YEAR. */
+export const GUIDELINE_YEAR = 2027;
+export const GUIDELINE_PCT_2027 = 1.9;
 
 const money = new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD", maximumFractionDigits: 0 });
 
@@ -51,13 +53,13 @@ export function rentBand(current: number): number {
 export function increasePct(current: number, next: number): number {
   return ((next - current) / current) * 100;
 }
-/** private.increase_band: whole-point bands, floor (2.1% -> 2, 4.99% -> 4, -0.5% -> -1). */
+/** private.increase_band: whole-point bands, floor (1.9% -> 1, 4.99% -> 4, -0.5% -> -1). */
 export function increaseBand(current: number, next: number): number {
   const c = cents(current);
   // An integer divided by an integer: the float quotient can't round across an integer.
   return Math.floor(((cents(next) - c) * 100) / c);
 }
-/** increase_pct(current, next) > guideline, exactly (2000 -> 2042 is 2.1%: not above 2.1). */
+/** increase_pct(current, next) > guideline, exactly (2000 -> 2038 is 1.9%: not above 1.9). */
 export function aboveGuideline(current: number, next: number, guidelinePct: number): boolean {
   const c = cents(current);
   const g = Math.round(guidelinePct * 10000); // the guideline in 1/10000ths of a percent

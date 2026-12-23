@@ -21,9 +21,9 @@ under every method.
 | Method | Exact rent recovered | Above-guideline status revealed | Increase band pinned to one | Narrowest rent interval | Median rent interval |
 |---|---|---|---|---|---|
 | (A) Shared sheet, live average (existing way) | 100.0% | 100.0% | 100.0% | $0 (exact) | $0 (exact) |
-| (B) Our bands, updated after every submission | 0.0% | 100.0% | 7.1% | $1,000 | $50,000 |
-| (C) Same Building before the fix | 0.0% | 100.0% | 8.9% | $1,000 | $50,000 |
-| (D) Same Building after the fix | 0.0% | 34.9% | 0.9% | $47,500 | $50,000 |
+| (B) Our bands, updated after every submission | 0.0% | 100.0% | 4.9% | $1,000 | $50,000 |
+| (C) Same Building before the fix | 0.0% | 100.0% | 6.3% | $1,000 | $50,000 |
+| (D) Same Building after the fix | 0.0% | 34.9% | 1.2% | $47,500 | $50,000 |
 
 ### 2. Just watching, no withdrawal (26,850 newcomers)
 
@@ -32,9 +32,9 @@ Everyone except the attacker is a target. Without withdrawals (C) and (D) publis
 | Method | Exact rent recovered | Above-guideline status revealed | Increase band pinned to one | Narrowest rent interval | Median rent interval |
 |---|---|---|---|---|---|
 | (A) Shared sheet, live average (existing way) | 100.0% | 100.0% | 100.0% | $0 (exact) | $0 (exact) |
-| (B) Our bands, updated after every submission | 0.0% | 91.4% | 4.8% | $1,000 | $50,000 |
-| (C) Same Building before the fix | 0.0% | 41.7% | 1.5% | $1,200 | $50,000 |
-| (D) Same Building after the fix | 0.0% | 41.7% | 1.5% | $1,200 | $50,000 |
+| (B) Our bands, updated after every submission | 0.0% | 91.4% | 3.7% | $1,000 | $50,000 |
+| (C) Same Building before the fix | 0.0% | 41.7% | 2.3% | $1,200 | $50,000 |
+| (D) Same Building after the fix | 0.0% | 41.7% | 2.3% | $1,200 | $50,000 |
 
 **What still leaks under (D):** the count above the guideline is exact, so when everyone in a batch has the
 same status, that status is revealed for all of them. 42.5% of the simulated batches were like that
@@ -47,7 +47,7 @@ plus their own account).
 
 | Method | Exact rent recovered | Above-guideline status revealed | Increase band pinned to one | Narrowest rent interval | Median rent interval |
 |---|---|---|---|---|---|
-| (D) with every other newcomer in the batch a fake account | 0.0% | 100.0% | 14.7% | $100 | $50,000 |
+| (D) with every other newcomer in the batch a fake account | 0.0% | 100.0% | 13.0% | $100 | $50,000 |
 
 **The fix does not stop this.** Batching hides a newcomer among other *real* newcomers. The defences are
 outside the arithmetic: a private invite link, one submission per account with a verified email, and a
@@ -79,7 +79,8 @@ warning when submissions outnumber the declared units.
   (2 bed) and $2,200 (3 bed), with random spread per building and per unit. These are round numbers chosen to
   look like sitting tenants' rents in Toronto, **not fitted to a dataset**.
 - Increases: 3 in 10 buildings have many above-guideline increases (65% of units), the others few (15%). Most of
-  those are 2.2-6%, some 6-12%. The rest get the full 2.1%, less, or none. Overall 28.7% of the tenants are above 2.1%.
+  those are 2-6%, some 6-12%. The rest get the full 1.9% (Ontario's 2027 guideline), less, or none. Overall 28.7% of
+  the tenants are above 1.9%.
 - The above-guideline figures depend on this mix: the more alike a batch is, the more often its status is revealed.
 
 ## Limits

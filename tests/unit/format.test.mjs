@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  GUIDELINE_PCT_2027,
   RENT_DECREASE_MESSAGE,
   aboveGuideline,
   checkRentInput,
@@ -20,7 +21,7 @@ import {
 test("bands match the backend's rules", () => {
   assert.equal(rentBand(2349.99), 2300);
   assert.equal(rentBand(2400), 2400);
-  assert.equal(increaseBand(2000, 2042), 2); // exactly 2.1%
+  assert.equal(increaseBand(2000, 2038), 1); // exactly 1.9%
   assert.equal(increaseBand(2300, 2415), 5); // exactly 5%
   assert.equal(increaseBand(2000, 1990), -1);
   assert.equal(increaseBand(2150, 2150), 0);
@@ -32,12 +33,15 @@ test("bands match the backend's rules", () => {
 });
 
 test("aboveGuideline is exact at the boundary (increase_pct > guideline)", () => {
-  assert.equal(aboveGuideline(2000, 2042, 2.1), false); // exactly 2.1%
-  assert.equal(aboveGuideline(2000, 2042.01, 2.1), true);
-  assert.equal(aboveGuideline(1000, 1021, 2.1), false); // 21/1000*100 is 2.1000000000000001 in floating point
-  assert.equal(aboveGuideline(2200, 2246, 2.1), false); // 2.09%
-  assert.equal(aboveGuideline(1950, 2041, 2.1), true);
-  assert.equal(aboveGuideline(2000, 1990, 2.1), false);
+  const g = GUIDELINE_PCT_2027;
+  assert.equal(g, 1.9);
+  assert.equal(aboveGuideline(2000, 2038, g), false); // exactly 1.9%
+  assert.equal(aboveGuideline(2000, 2038.01, g), true);
+  assert.equal(aboveGuideline(1000, 1019, g), false); // exactly 1.9%
+  assert.equal(aboveGuideline(2200, 2241.8, g), false); // exactly 1.9%, with cents
+  assert.equal(aboveGuideline(2600, 2650, g), true); // 1.92%: band 1, but above
+  assert.equal(aboveGuideline(1950, 2041, g), true);
+  assert.equal(aboveGuideline(2000, 1990, g), false);
 });
 
 test("labels", () => {

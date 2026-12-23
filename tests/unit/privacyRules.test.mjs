@@ -2,17 +2,18 @@
 //   npm run test:unit
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEMO_ROWS, computeSummary } from "../../src/lib/demoSample.ts";
 import { Building, GUIDELINE_PCT, K, bandRow, isThreshold, nextThreshold } from "../../scripts/lib/privacyRules.mjs";
 import { possibleValues } from "../../scripts/lib/attacker.mjs";
 import { simulate } from "../../scripts/privacy-eval.mjs";
+import { demoSeedRows, guidelinePct, migrations } from "./migrationValues.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (...p) => readFileSync(path.join(ROOT, ...p), "utf8");
-const allSql = readdirSync(path.join(ROOT, "migrations")).filter((f) => f.endsWith(".sql")).sort().map((f) => read("migrations", f)).join("\n");
+const allSql = migrations.join("\n");
 /** The body of the LAST definition of a function: the one in force after all migrations. */
 const sqlFunction = (name) => {
   const defs = [...allSql.matchAll(new RegExp(`create (?:or replace )?function ${name.replace(".", "\\.")}\\([\\s\\S]*?as \\$\\$([\\s\\S]*?)\\$\\$`, "g"))];
@@ -40,7 +41,7 @@ test("bands and the guideline test are the SQL's expressions", () => {
   assert.equal(sqlFunction("private.increase_pct"), "select (p_new - p_current) / p_current * 100");
   assert.equal(sqlFunction("private.increase_band"), "select pg_catalog.floor(private.increase_pct(p_current, p_new))::int");
   assert.match(sqlFunction("private.submit_rent"), /private\.increase_pct\(p_current, p_new\) > private\.guideline_pct\(\)/);
-  assert.equal(GUIDELINE_PCT, Number(allSql.match(/'guideline_pct', '([\d.]+)'/)[1]));
+  assert.equal(GUIDELINE_PCT, guidelinePct());
   assert.equal(K, Number(allSql.match(/k\s+int\s+not null default (\d+)/)[1]));
 });
 
@@ -59,28 +60,25 @@ test("published_n is not granted to any API role", () => {
 
 // ---------------------------------------------------------------- seed data and privacy-test fixtures
 test("seed rows: example rents band to the seed's rows, and the 5th unlocks the demo result", () => {
-  const re = /\(\s*(\d+)\s*,\s*(-?\d+)\s*,\s*(true|false)\s*,\s*(\d+)\s*\)\s*,?\s*--\s*e\.g\.\s*([\d.]+)\s*->\s*([\d.]+)/g;
-  const seed = [...allSql.matchAll(re)];
-  assert.equal(seed.length, 4);
   const b = new Building("after");
-  seed.forEach((m, i) => {
-    const row = bandRow(Number(m[5]), Number(m[6]), Number(m[4]));
-    assert.deepEqual(row, { rent_band: Number(m[1]), increase_band: Number(m[2]), above_guideline: m[3] === "true", bedrooms: Number(m[4]) });
+  demoSeedRows().forEach(({ row: seeded, example }, i) => {
+    const row = bandRow(example.current, example.next, seeded.bedrooms);
+    assert.deepEqual(row, seeded);
     assert.deepEqual(row, DEMO_ROWS[i]);
     b.submit(i, row);
   });
   assert.equal(b.snapshot, null);
   b.submit("visitor", bandRow(2100, 2200));
   // asserted against the real SQL by "anon can call demo_preview" in tests/privacy.test.mjs
-  assert.deepEqual(b.snapshot, { n: 5, median_rent_band: 2100, q1_increase_band: 2, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3 });
+  assert.deepEqual(b.snapshot, { n: 5, median_rent_band: 2100, q1_increase_band: 1, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3 });
 });
 
 // [current, next, bedrooms] of the 8 members, read from the privacy tests
 const RENTS = [...read("tests", "privacy.test.mjs").match(/const RENTS = \[([\s\S]*?)\n\]/)[1].matchAll(/\[(\d+), (\d+), (\d)\]/g)].map((m) => m.slice(1).map(Number));
 const fixture = RENTS.map((x) => bandRow(...x));
-// worked out by hand. Bands: rent 2000 2100 1800 2500 2300 1900 2600 2000; increase 2 4 2 2 5 5 1 7
-const AT_5 = { n: 5, median_rent_band: 2100, q1_increase_band: 2, median_increase_band: 2, q3_increase_band: 4, above_guideline: 3 };
-const AT_8 = { n: 8, median_rent_band: 2000, q1_increase_band: 2, median_increase_band: 2, q3_increase_band: 5, above_guideline: 5 };
+// worked out by hand. Bands: rent 2000 2100 1800 2500 2300 1900 2600 2000; increase 1 4 2 1 5 5 1 7
+const AT_5 = { n: 5, median_rent_band: 2100, q1_increase_band: 1, median_increase_band: 2, q3_increase_band: 4, above_guideline: 3 };
+const AT_8 = { n: 8, median_rent_band: 2000, q1_increase_band: 1, median_increase_band: 2, q3_increase_band: 5, above_guideline: 6 };
 const fill = (rule, n) => {
   const b = new Building(rule);
   for (let i = 0; i < n; i++) b.submit(i, fixture[i % fixture.length]);
@@ -135,7 +133,7 @@ test("possibleValues finds exactly what brute force finds", () => {
   const people = [];
   for (let band = domain[0]; band <= domain[1]; band++) {
     for (const above of [false, true]) {
-      if ((band < 2 && above) || (band > 2 && !above)) continue; // the guideline (2.1) is inside band 2
+      if ((band < 1 && above) || (band > 1 && !above)) continue; // the guideline (1.9) is inside band 1
       people.push({ rent_band: 0, increase_band: band, above_guideline: above, bedrooms: 1 });
     }
   }

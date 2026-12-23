@@ -27,10 +27,12 @@ test("demo: the visitor's numbers unlock the sample building", async ({ page }) 
   const panel = page.getByTestId("results-panel");
   await expect(panel).toHaveAttribute("data-state", "unlocked");
   await expect(page.getByTestId("lit-count")).toContainText("5 of 24");
-  // Demo rows (bands 1900/2200/2400/1700 and 4/2/5/2) plus the visitor (2100, +4.76%):
+  // Demo rows (bands 1900/2200/2400/1700 and 4/1/5/1) plus the visitor (2100, +4.76%):
   await expect(page.getByTestId("median-rent")).toContainText("$2,100–$2,199");
   await expect(page.getByTestId("above-guideline")).toHaveText("3 of 5");
-  await expect(panel).toContainText("between 2% and 5%");
+  await expect(panel).toContainText("Above Ontario's 2027 guideline (1.9%)");
+  await expect(page.getByTestId("guideline-year")).toContainText("took effect in 2026 has a 2.1% guideline");
+  await expect(panel).toContainText("between 1% and 5%");
   await expect(page.getByTestId("demo-fallback")).toHaveCount(0); // the server answered
   await expect(page.getByTestId("compare-sentence")).toContainText("same band as the building's middle increase (4–5%)");
   await expect(page.getByTestId("demo-not-stored")).toContainText("nothing you typed was stored");

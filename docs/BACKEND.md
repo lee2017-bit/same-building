@@ -11,6 +11,7 @@ deviations from it are listed at the end.
 | `20261212120100_create_functions.sql` | schema `private` (definer functions), `public` RPC wrappers, execute grants |
 | `20261212120200_seed_demo_building.sql` | the fictional demo building "88 Cedar Row, Toronto" with 4 synthetic submissions |
 | `20261222120000_publish_high_water_mark.sql` | `buildings.published_n` and new versions of `private.refresh_summary` / `private.get_summary`: each batch threshold publishes at most once (fixes the swap attack) |
+| `20261223121300_guideline_2027.sql` | `guideline_pct` from 2.1 (2026) to 1.9 (2027); existing submissions in band 2 and up flagged above; the demo's 4 rows re-seeded for 2027 |
 
 The demo building is in a migration, not `seed.sql`, because the deployed landing page needs
 it and `deploy` never runs `seed.sql` (the skill's rule: reference data a deployed app needs
@@ -27,16 +28,19 @@ RLS is enabled on every table. There are **no insert/update/delete grants** to `
 | `memberships` | `id`, `building_id` → buildings (cascade), `user_id` text default `auth.uid()` → `auth.user` (cascade), `has_submitted` bool default false, unique `(building_id, user_id)` | `authenticated`, own row only |
 | `submissions` | `id` uuid (random, so the key does not encode insert order), `building_id`, `rent_band` int, `increase_band` int, `above_guideline` bool, `bedrooms` int 0–5, `withdraw_hash` text unique. **No user id, no timestamp column.** | **none**: no grant and no policy, for `anon` and `authenticated` (a select answers `42501`) |
 | `summaries` | `building_id` pk, `n`, `published_at`, `median_rent_band`, `q1_increase_band`, `median_increase_band`, `q3_increase_band`, `above_guideline` int, `exceeds_declared_units` bool | `authenticated`, members of that building only |
-| `settings` | `key` pk, `value` text; holds `guideline_pct = 2.1` (Ontario 2026) | `anon` and `authenticated` read (public reference data, not user data) |
+| `settings` | `key` pk, `value` text; holds `guideline_pct = 1.9` (Ontario's 2027 guideline, for increases that take effect in 2027) | `anon` and `authenticated` read (public reference data, not user data) |
 
 ### Bands (exact values are never stored)
 
 - `rent_band = floor(current_rent / 100) * 100`: $2,349.99 → 2300. The band is the
   **current** (pre-increase) rent.
 - `increase_pct = (new_rent − current_rent) / current_rent × 100`, computed in `numeric`, never stored.
-- `increase_band = floor(increase_pct)`: 2.1 % → 2, 4.99 % → 4, −0.5 % → −1.
+- `increase_band = floor(increase_pct)`: 1.9 % → 1, 4.99 % → 4, −0.5 % → −1.
 - `above_guideline = increase_pct > guideline_pct`, decided at submit time from the exact
-  value. Exactly 2.1 % is **not** above.
+  value. Exactly 1.9 % is **not** above.
+- Rows from before the 2027 migration were compared with the 2026 guideline (2.1 %). Band 2 and up became "above"; a
+  band-1 row between 1.9 % and 2.0 % can't be recognised from its band and stays "not above". Summaries already
+  published keep their count until their next threshold.
 - Input checks: rents 100–50,000, increase −50 % to < 100 %, bedrooms 0 (studio) to 5 (5+).
 
 ## Functions
@@ -94,8 +98,8 @@ Copied from SPEC, with corrections in **bold**.
 
 ## Deviations from SPEC / the task brief
 
-1. `submissions.above_guideline boolean` was added. "Above 2.1 %" can't be decided from a floor
-   band: band 2 covers 2.00–2.99 %. So the comparison is made once, against the exact value, at
+1. `submissions.above_guideline boolean` was added. "Above 1.9 %" can't be decided from a floor
+   band: band 1 covers 1.00–1.99 %. So the comparison is made once, against the exact value, at
    submit time, and only the boolean is kept.
 2. `summaries.exceeds_declared_units` was added (the "flag shown in the summary").
 3. SPEC says members can read `buildings` with the invite code hash. Column grants now hide

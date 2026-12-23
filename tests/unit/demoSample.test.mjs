@@ -17,6 +17,7 @@ import {
   validateRents,
 } from "../../src/lib/demoSample.ts";
 import { aboveGuideline, increaseBand, rentBand } from "../../src/lib/format.ts";
+import { demoSeedRows, guidelinePct } from "./migrationValues.mjs";
 
 const MIGRATIONS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "migrations");
 const migration = (pattern) => {
@@ -25,18 +26,11 @@ const migration = (pattern) => {
   return readFileSync(path.join(MIGRATIONS, files[0]), "utf8");
 };
 const seedSql = migration(/seed/);
-const tablesSql = migration(/create_tables/);
 const functionsSql = migration(/create_functions/);
+const guidelineSql = migration(/guideline_2027/);
+const seedRows = demoSeedRows();
 
-// "(1900, 4, true,  1),   -- e.g. 1950 -> 2041 (+4.7%)"
-const ROW_RE = /\(\s*(\d+)\s*,\s*(-?\d+)\s*,\s*(true|false)\s*,\s*(\d+)\s*\)\s*,?\s*--\s*e\.g\.\s*([\d.]+)\s*->\s*([\d.]+)/g;
-const seedRows = [...seedSql.matchAll(ROW_RE)].map((m) => ({
-  row: { rent_band: Number(m[1]), increase_band: Number(m[2]), above_guideline: m[3] === "true", bedrooms: Number(m[4]) },
-  example: { current: Number(m[5]), next: Number(m[6]) },
-}));
-
-test("sample rows are the seed migration's rows", () => {
-  assert.equal(seedRows.length, 4, "could not read the seed rows");
+test("sample rows are the latest migration's rows", () => {
   assert.deepEqual(DEMO_ROWS, seedRows.map((s) => s.row));
 });
 
@@ -44,9 +38,13 @@ test("demo building and guideline are the migrations' values", () => {
   const b = seedSql.match(/values\s*\(\s*'([^']+)'\s*,\s*'([^']+)'\s*,\s*(\d+)\s*,\s*(\d+)\s*,/i);
   assert.ok(b, "could not read the demo building insert");
   assert.deepEqual({ ...DEMO_BUILDING }, { name: b[1], city: b[2], declared_units: Number(b[3]), k: Number(b[4]) });
-  const g = tablesSql.match(/'guideline_pct'\s*,\s*'([\d.]+)'/);
-  assert.ok(g, "could not read guideline_pct");
-  assert.equal(DEMO_GUIDELINE_PCT, Number(g[1]));
+  assert.equal(guidelinePct(), 1.9); // Ontario 2027
+  assert.equal(DEMO_GUIDELINE_PCT, guidelinePct());
+});
+
+test("the 2027 migration re-flags only what a band can prove, and leaves summaries alone", () => {
+  assert.match(guidelineSql, /update public\.submissions set above_guideline = true\s+where increase_band >= 2 and not above_guideline;/);
+  assert.doesNotMatch(guidelineSql, /public\.summaries|refresh_summary/);
 });
 
 test("the seed's example rents band to the seed's rows (same rules as submit_rent)", () => {
@@ -83,12 +81,20 @@ test("matches demo_preview(2100, 2200, 1) from tests/privacy.test.mjs", () => {
   assert.equal(p.k, 5);
   assert.equal(p.declared_units, 24);
   assert.equal(p.exceeds_declared_units, false);
-  assert.equal(Number(p.guideline_pct), 2.1);
+  assert.equal(Number(p.guideline_pct), 1.9);
   assert.deepEqual(p.your_bands, { rent_band: 2100, increase_band: 4, above_guideline: true });
   assert.deepEqual(p.snapshot, {
-    n: 5, median_rent_band: 2100, q1_increase_band: 2, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3,
+    n: 5, median_rent_band: 2100, q1_increase_band: 1, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3,
   });
   for (const k of Object.keys(p.snapshot)) assert.doesNotMatch(k, /min|max/i);
+});
+
+test("the sample notice (2150 -> 2245, 1 bedroom) shows 3 of 5 above the guideline", () => {
+  const p = demoPreviewLocal(2150, 2245, 1);
+  assert.deepEqual(p.your_bands, { rent_band: 2100, increase_band: 4, above_guideline: true }); // +4.42%
+  assert.deepEqual(p.snapshot, {
+    n: 5, median_rent_band: 2100, q1_increase_band: 1, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3,
+  });
 });
 
 test("every call is the 5th (nothing kept between calls), as in tests/privacy.test.mjs", () => {
@@ -97,26 +103,26 @@ test("every call is the 5th (nothing kept between calls), as in tests/privacy.te
 });
 
 test("matches the e2e demo expectations and other cases worked out by hand from the SQL", () => {
-  // tests/e2e/demo.spec.ts: median rent $2,100, 3 of 5 above, middle half 2%..5%
-  // 2150 -> 2700 (+25.6%): bands 2,2,4,5,25 -> q1 2, median 4, q3 5; 3 above
+  // tests/e2e/demo.spec.ts: median rent $2,100, 3 of 5 above, middle half 1%..5%
+  // 2150 -> 2700 (+25.6%): bands 1,1,4,5,25 -> q1 1, median 4, q3 5; 3 above
   assert.deepEqual(demoPreviewLocal(2150, 2700, 1).snapshot, {
-    n: 5, median_rent_band: 2100, q1_increase_band: 2, median_increase_band: 4, q3_increase_band: 5, above_guideline: 3,
+    n: 5, median_rent_band: 2100, q1_increase_band: 1, median_increase_band: 4, q3_increase_band: 5, above_guideline: 3,
   });
-  // 2000 -> 2042 is exactly the guideline: not above. Bands 2,2,2,4,5 -> q1 2, median 2, q3 4
-  const g = demoPreviewLocal(2000, 2042, 2);
-  assert.deepEqual(g.your_bands, { rent_band: 2000, increase_band: 2, above_guideline: false });
+  // 2000 -> 2038 is exactly the guideline: not above. Bands 1,1,1,4,5 -> q1 1, median 1, q3 4
+  const g = demoPreviewLocal(2000, 2038, 2);
+  assert.deepEqual(g.your_bands, { rent_band: 2000, increase_band: 1, above_guideline: false });
   assert.deepEqual(g.snapshot, {
-    n: 5, median_rent_band: 2000, q1_increase_band: 2, median_increase_band: 2, q3_increase_band: 4, above_guideline: 2,
+    n: 5, median_rent_band: 2000, q1_increase_band: 1, median_increase_band: 1, q3_increase_band: 4, above_guideline: 2,
   });
   // same rent: 0%
   const z = demoPreviewLocal(2150, 2150, 1);
   assert.equal(z.your_bands.increase_band, 0);
-  assert.equal(z.snapshot.q1_increase_band, 2);
+  assert.equal(z.snapshot.q1_increase_band, 1);
   // a decrease (the backend accepts down to -50%): -12%
   const d = demoPreviewLocal(2150, 1900, 1);
   assert.equal(d.your_bands.increase_band, -12);
-  assert.equal(d.snapshot.q1_increase_band, 2);
-  assert.equal(computeSummary(DEMO_ROWS).median_increase_band, 2); // the four rows alone: 2,2,4,5 -> 2nd value
+  assert.equal(d.snapshot.q1_increase_band, 1);
+  assert.equal(computeSummary(DEMO_ROWS).median_increase_band, 1); // the four rows alone: 1,1,4,5 -> 2nd value
 });
 
 test("validateRents refuses what private.validate_rents refuses, with its messages", () => {

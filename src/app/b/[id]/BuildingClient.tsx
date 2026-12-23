@@ -9,7 +9,7 @@ import Facade from "@/components/Facade";
 import RentForm from "@/components/RentForm";
 import ResultsPanel from "@/components/ResultsPanel";
 import { backend, friendlyDataError } from "@/lib/backend";
-import { GUIDELINE_PCT_2026, aboveGuideline, increaseBand, rentBand } from "@/lib/format";
+import { GUIDELINE_PCT_2027, aboveGuideline, increaseBand, rentBand } from "@/lib/format";
 import type { Building, Summary, YourBands } from "@/lib/types";
 
 type Loaded = { building: Building; hasSubmitted: boolean; summary: Summary };
@@ -88,7 +88,7 @@ export default function BuildingClient({ id }: { id: number }) {
   }
 
   const { building, hasSubmitted, summary } = state;
-  const guideline = Number(summary.guideline_pct ?? GUIDELINE_PCT_2026);
+  const guideline = Number(summary.guideline_pct ?? GUIDELINE_PCT_2027);
   const unlocked = summary.status === "unlocked" && !!summary.snapshot;
   const unlocksAt = summary.next_update_at ?? summary.k;
 

@@ -63,6 +63,8 @@ const selectDenied = async (client, table) => {
   assert.equal(error.code, '42501', `${table}: ${JSON.stringify(error)}`)
 }
 
+const GUIDELINE = 1.9 // Ontario 2027 (guideline_2027 migration)
+
 // Reference implementation of the banding + percentile_disc rules (for expected values).
 const rentBand = (r) => Math.floor(r / 100) * 100
 const incPct = (c, n) => ((n - c) / c) * 100
@@ -77,7 +79,7 @@ function expectedSnapshot(rows) {
     q1_increase_band: disc(i, 0.25),
     median_increase_band: disc(i, 0.5),
     q3_increase_band: disc(i, 0.75),
-    above_guideline: rows.filter(([c, n]) => incPct(c, n) > 2.1 + 1e-9).length,
+    above_guideline: rows.filter(([c, n]) => incPct(c, n) > GUIDELINE + 1e-9).length,
   }
 }
 const pick = (o, keys) => Object.fromEntries(keys.map((k) => [k, o[k]]))
@@ -85,13 +87,13 @@ const STAT_KEYS = ['n', 'median_rent_band', 'q1_increase_band', 'median_increase
 
 // current rent, new rent, bedrooms — one per member, in submission order
 const RENTS = [
-  [2000, 2042, 1], // +2.10%  (exactly the guideline: NOT above)
+  [2000, 2038, 1], // +1.90%  (exactly the guideline: NOT above)
   [2150, 2250, 2], // +4.65%
   [1800, 1840, 1], // +2.22%
-  [2500, 2550, 2], // +2.00%
+  [2500, 2545, 2], // +1.80%
   [2300, 2415, 3], // +5.00%
   [1990, 2100, 1], // +5.53%
-  [2600, 2650, 2], // +1.92%
+  [2600, 2650, 2], // +1.92%  (band 1 too, but above)
   [2050, 2200, 0], // +7.32%
 ]
 
@@ -127,12 +129,26 @@ test('anon can call demo_preview; visitor becomes the 5th and the summary unlock
   assert.equal(p.building.is_demo, true)
   assert.equal(p.status, 'unlocked')
   assert.equal(p.n_submitted, 5)
+  assert.equal(Number(p.guideline_pct), GUIDELINE)
   assert.deepEqual(p.your_bands, { rent_band: 2100, increase_band: 4, above_guideline: true })
-  // demo rows: increase bands 4,2,5,2 ; rent bands 1900,2200,2400,1700 ; 2 above
+  // demo rows: increase bands 4,1,5,1 ; rent bands 1900,2200,2400,1700 ; 2 above
   assert.deepEqual(pick(p.snapshot, STAT_KEYS), {
-    n: 5, median_rent_band: 2100, q1_increase_band: 2, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3,
+    n: 5, median_rent_band: 2100, q1_increase_band: 1, median_increase_band: 4, q3_increase_band: 4, above_guideline: 3,
   })
   for (const k of Object.keys(p.snapshot)) assert.doesNotMatch(k, /min|max/i, `snapshot exposes ${k}`)
+})
+
+test('the sample notice (2150 -> 2245) shows 3 of 5 above the guideline', async () => {
+  const p = await rpcOk(anon, 'demo_preview', { current_rent: 2150, new_rent: 2245, bedrooms: 1 })
+  assert.deepEqual(p.your_bands, { rent_band: 2100, increase_band: 4, above_guideline: true })
+  assert.equal(p.snapshot.above_guideline, 3)
+})
+
+test('exactly the guideline is not above it; one cent more is', async () => {
+  const exact = await rpcOk(anon, 'demo_preview', { current_rent: 2000, new_rent: 2038, bedrooms: 1 })
+  assert.deepEqual(exact.your_bands, { rent_band: 2000, increase_band: 1, above_guideline: false })
+  const over = await rpcOk(anon, 'demo_preview', { current_rent: 2000, new_rent: 2038.01, bedrooms: 1 })
+  assert.deepEqual(over.your_bands, { rent_band: 2000, increase_band: 1, above_guideline: true })
 })
 
 test('demo_preview stores nothing (calling it repeatedly is always the 5th)', async () => {

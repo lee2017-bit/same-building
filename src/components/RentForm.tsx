@@ -18,13 +18,16 @@ type Props = {
   disabled?: boolean;
 };
 
+/** After this long, stop waiting for the notice reader and let the visitor carry on. */
+const READ_TIMEOUT_MS = 20_000;
+
 type ReadResult = { ok: true; reading: NoticeReading } | { ok: false; status: number; message: string };
 
 async function readNotice(file: Blob, name: string): Promise<ReadResult> {
   const fd = new FormData();
   fd.append("file", file, name);
   try {
-    const res = await fetch("/api/read-notice", { method: "POST", body: fd });
+    const res = await fetch("/api/read-notice", { method: "POST", body: fd, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
     const body = await res.json().catch(() => ({}));
     if (res.ok) return { ok: true, reading: body as NoticeReading };
     return { ok: false, status: res.status, message: (body as { error?: string }).error ?? "We couldn't read that notice." };
@@ -44,6 +47,10 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState<"idle" | "reading">("idle");
   const [readNote, setReadNote] = useState<{ tone: "info" | "warn"; text: string } | null>(null);
+  // The button was pressed while the sample notice was still being read: submit when it's done.
+  const submitAfterSample = useRef(false);
+  const [queued, setQueued] = useState(false);
+  const readingSample = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const currentRef = useRef<HTMLInputElement>(null);
   const nextRef = useRef<HTMLInputElement>(null);
@@ -78,6 +85,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
   async function handleSample() {
     setReadNote(null);
     setReading("reading");
+    readingSample.current = true;
     let r: ReadResult;
     try {
       const img = await fetch("/sample-n1.png");
@@ -86,22 +94,42 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
     } catch {
       r = { ok: false, status: 0, message: "" };
     }
+    const wasRead = r.ok && r.reading.current_rent != null && r.reading.new_rent != null;
+    const values = r.ok && wasRead ? r.reading : SAMPLE_NOTICE;
+    const beds = bedroomsRef.current?.value || "1";
+    const go = submitAfterSample.current;
+    submitAfterSample.current = false;
+    readingSample.current = false;
+    setQueued(false);
     setReading("idle");
-    setBedrooms((b) => b || "1");
-    if (r.ok && r.reading.current_rent != null && r.reading.new_rent != null) {
-      fill(r.reading);
-      setReadNote({ tone: "info", text: "Read from the sample notice by the notice reader (Amazon Bedrock). Check the numbers, then press the button." });
-    } else {
-      fill(SAMPLE_NOTICE);
-      setReadNote({
-        tone: "info",
-        text: "The notice reader isn't switched on here, so we filled in the numbers printed on the sample notice instead.",
-      });
-    }
+    setBedrooms(beds);
+    fill(values);
+    setReadNote({
+      tone: "info",
+      text: wasRead
+        ? `Read from the sample notice by the notice reader (Amazon Bedrock).${go ? "" : " Check the numbers, then press the button."}`
+        : "The notice reader isn't available right now, so we filled in the numbers printed on the sample notice instead.",
+    });
+    if (go) await send(String(values.current_rent), String(values.new_rent), beds);
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (reading === "reading") {
+      // The sample's numbers are known to be right, so the press can be kept. Numbers read from
+      // someone's own photo must be checked by them first.
+      if (readingSample.current) {
+        submitAfterSample.current = true;
+        setQueued(true);
+      } else {
+        setReadNote({ tone: "info", text: "Still reading your photo. Check the numbers when they appear, then press the button." });
+      }
+      return;
+    }
+    await send(current, next, bedrooms);
+  }
+
+  async function send(current: string, next: string, bedrooms: string) {
     setFormError(null);
     const check = checkRentInput(current, next);
     const errors = { ...(check.ok ? {} : check.errors), ...(bedrooms === "" ? { bedrooms: "Please choose the number of bedrooms." } : {}) };
@@ -159,7 +187,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
       )}
       {reading === "reading" && (
         <p role="status" className="text-sm text-ink-soft">
-          Reading the notice…
+          {queued ? "Reading the notice, then using its numbers…" : "Reading the notice…"}
         </p>
       )}
       {readNote && (
@@ -263,7 +291,7 @@ export default function RentForm({ submitLabel, busyLabel, onSubmit, offerSample
         disabled={busy || disabled}
         className="w-full rounded-full bg-brick-600 px-6 py-3.5 text-lg font-semibold text-white shadow hover:bg-brick-700 disabled:opacity-60 sm:w-auto"
       >
-        {busy ? busyLabel : submitLabel}
+        {busy || queued ? busyLabel : submitLabel}
       </button>
     </form>
   );

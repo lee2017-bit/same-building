@@ -8,10 +8,10 @@ import { createUser, deleteBuilding, deleteUser, shoot, signInThroughUi, type Te
 
 const RUN = randomBytes(4).toString("hex");
 const RENTS: [string, string, string][] = [
-  ["2000", "2042", "1"], // +2.10% (exactly the guideline: not above)
+  ["2000", "2038", "1"], // +1.90% (exactly the guideline: not above)
   ["2150", "2250", "2"], // +4.65%
   ["1800", "1840", "1"], // +2.22%
-  ["2500", "2550", "2"], // +2.00%
+  ["2500", "2545", "2"], // +1.80%
   ["2300", "2415", "3"], // +5.00%
 ];
 
@@ -100,10 +100,11 @@ test("five neighbours share and the building unlocks at 5", async ({ browser }) 
   const panel = a.getByTestId("results-panel");
   await expect(panel).toHaveAttribute("data-state", "unlocked");
   await expect(a.getByTestId("lit-count")).toContainText("5 of 12");
-  // rent bands 2000/2100/1800/2500/2300 -> median 2100; increase bands 2,4,2,2,5 -> q1 2, median 2, q3 4
+  // rent bands 2000/2100/1800/2500/2300 -> median 2100; increase bands 1,4,2,1,5 -> q1 1, median 2, q3 4
   await expect(a.getByTestId("median-rent")).toContainText("$2,100–$2,199");
   await expect(a.getByTestId("above-guideline")).toHaveText("3 of 5");
-  await expect(panel).toContainText("between 2% and 5%");
+  await expect(panel).toContainText("Above Ontario's 2027 guideline (1.9%)");
+  await expect(panel).toContainText("between 1% and 5%");
   await expect(a.getByTestId("next-update")).toContainText("update at 8 submissions");
   await expect(a.getByTestId("already-shared")).toBeVisible();
   await expect(a.getByRole("button", { name: "Share privately" })).toHaveCount(0);

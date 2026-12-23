@@ -7,7 +7,7 @@ import RentForm from "@/components/RentForm";
 import ResultsPanel from "@/components/ResultsPanel";
 import { backend, backendConfigured, friendlyDataError } from "@/lib/backend";
 import { DEMO_BUILDING, DEMO_ROWS, demoPreviewLocal } from "@/lib/demoSample";
-import { GUIDELINE_PCT_2026 } from "@/lib/format";
+import { GUIDELINE_PCT_2027 } from "@/lib/format";
 import type { DemoPreview } from "@/lib/types";
 
 const DEMO_UNITS = DEMO_BUILDING.declared_units;
@@ -66,7 +66,7 @@ export default function DemoClient() {
   }
 
   const lit = preview?.n_submitted ?? DEMO_EXISTING;
-  const guideline = Number(preview?.guideline_pct ?? GUIDELINE_PCT_2026);
+  const guideline = Number(preview?.guideline_pct ?? GUIDELINE_PCT_2027);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:py-10">

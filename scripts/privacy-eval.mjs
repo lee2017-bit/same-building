@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { attack } from "./lib/attacker.mjs";
-import { Building, K, bandRow, isThreshold, nextThreshold } from "./lib/privacyRules.mjs";
+import { Building, GUIDELINE_PCT, K, bandRow, isThreshold, nextThreshold } from "./lib/privacyRules.mjs";
 
 // ---------------------------------------------------------------- simulated data
 function rng(seed) {
@@ -40,10 +40,10 @@ function makeTenant(r, level, aboveShare) {
   const bedrooms = pickBedrooms(r);
   const rent = Math.max(600, Math.round(BASE_RENT[bedrooms] * level * Math.exp(0.12 * r.normal())));
   let pct;
-  if (r.next() < aboveShare) pct = r.next() < 0.85 ? 2.2 + r.next() * 3.8 : 6 + r.next() * 6; // 2.2-6%, sometimes 6-12%
+  if (r.next() < aboveShare) pct = r.next() < 0.85 ? 2 + r.next() * 4 : 6 + r.next() * 6; // 2-6%, sometimes 6-12%
   else {
     const x = r.next();
-    pct = x < 0.1 ? 0 : x < 0.35 ? r.next() * 2 : 2.1; // none, less than the guideline, or the full guideline
+    pct = x < 0.1 ? 0 : x < 0.35 ? r.next() * 1.8 : GUIDELINE_PCT; // none, less than the guideline, or the full guideline
   }
   const next = Math.floor(rent * (100 + pct) + 1e-6) / 100; // rounded down to the cent
   return { rent, next, pct: ((next - rent) / rent) * 100, row: bandRow(rent, next, bedrooms) };
@@ -67,7 +67,7 @@ function attackAverage(present, target) {
   const exactRent = rent === target.rent;
   return {
     exactRent,
-    aboveRevealed: pct > 2.1 === target.row.above_guideline,
+    aboveRevealed: pct > GUIDELINE_PCT === target.row.above_guideline,
     bandPinned: Math.floor(pct) === target.row.increase_band,
     rentWidth: exactRent ? 0 : Infinity,
   };
@@ -264,7 +264,8 @@ warning when submissions outnumber the declared units.
   (2 bed) and $2,200 (3 bed), with random spread per building and per unit. These are round numbers chosen to
   look like sitting tenants' rents in Toronto, **not fitted to a dataset**.
 - Increases: 3 in 10 buildings have many above-guideline increases (65% of units), the others few (15%). Most of
-  those are 2.2-6%, some 6-12%. The rest get the full 2.1%, less, or none. Overall ${pct(s.abovePct)} of the tenants are above 2.1%.
+  those are 2-6%, some 6-12%. The rest get the full ${GUIDELINE_PCT}% (Ontario's 2027 guideline), less, or none. Overall ${pct(s.abovePct)} of
+  the tenants are above ${GUIDELINE_PCT}%.
 - The above-guideline figures depend on this mix: the more alike a batch is, the more often its status is revealed.
 
 ## Limits

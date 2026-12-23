@@ -6,10 +6,10 @@ import { axisRange, besideLabel, centeredLabel, textWidth, tickStep, ticks } fro
 const PLOT_W = 236; // BandChart: 260 wide, 12 padding each side
 
 test("axis is 0–10%, grows to the building's q3 band, never past 15%", () => {
-  assert.deepEqual(axisRange(4, 2.1), { lo: 0, hi: 10 });
-  assert.deepEqual(axisRange(-12, 2.1), { lo: 0, hi: 10 });
-  assert.deepEqual(axisRange(11, 2.1), { lo: 0, hi: 12 });
-  assert.deepEqual(axisRange(25, 2.1), { lo: 0, hi: 15 });
+  assert.deepEqual(axisRange(4, 1.9), { lo: 0, hi: 10 });
+  assert.deepEqual(axisRange(-12, 1.9), { lo: 0, hi: 10 });
+  assert.deepEqual(axisRange(11, 1.9), { lo: 0, hi: 12 });
+  assert.deepEqual(axisRange(25, 1.9), { lo: 0, hi: 15 });
 });
 
 test("at most 7 tick labels, and they don't touch", () => {
@@ -35,6 +35,6 @@ test("labels near the edges are anchored inside", () => {
 });
 
 test("text width estimate grows with the text and with bold", () => {
-  assert.ok(textWidth("guideline 2.1%", 10, true) > textWidth("guideline 2.1%", 10));
+  assert.ok(textWidth("2027 guideline 1.9%", 10, true) > textWidth("2027 guideline 1.9%", 10));
   assert.ok(textWidth("you: 25–26% →", 10) > textWidth("you", 10));
 });

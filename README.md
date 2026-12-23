@@ -17,9 +17,9 @@ An attacker sees every published result, knows who joined since the last one, wi
 | | Exact rent recovered | Above-guideline status revealed | Increase pinned to one band |
 |---|---|---|---|
 | Shared sheet with a live average (existing way) | 100.0% | 100.0% | 100.0% |
-| Our bands, updated after every submission | 0.0% | 100.0% | 7.1% |
-| Same Building before the fix | 0.0% | 100.0% | 8.9% |
-| **Same Building now** | **0.0%** | **34.9%** | **0.9%** |
+| Our bands, updated after every submission | 0.0% | 100.0% | 4.9% |
+| Same Building before the fix | 0.0% | 100.0% | 6.3% |
+| **Same Building now** | **0.0%** | **34.9%** | **1.2%** |
 
 It is not zero: the count above the guideline is exact, so a group of newcomers who are all alike gives itself away. Without any withdrawal, that reveals the status of 41.7% of neighbours. An attacker who fills a batch with fake accounts still learns the one real newcomer's status every time. Method, assumptions and limits: [`docs/PRIVACY_EVAL.md`](docs/PRIVACY_EVAL.md). Rerun: `npm run eval:privacy`.
 
@@ -27,7 +27,7 @@ It is not zero: the count above the guideline is exact, so a group of newcomers 
 
 - Neighbours won't post their rent in a group chat. Rent is private.
 - Rent sites show city-wide *asking* rents for new listings, not what sitting tenants in *this* building are being charged.
-- Ontario's rent increase guideline for 2026 is **2.1%** (Ontario government). Units first occupied after November 15, 2018 are exempt from the guideline, and landlords can apply to the Landlord and Tenant Board for an above-guideline increase that affects tenants in a building together. Knowing that "3 of 5 units here got more than 2.1%" is a reason to compare notices, check exemptions, or talk to a tenant clinic.
+- Ontario's 2027 rent increase guideline is **1.9%**, for increases that take effect in 2027 ([Ontario government](https://www.ontario.ca/page/residential-rent-increases)). Units first occupied after November 15, 2018 are exempt from the guideline, and landlords can apply to the Landlord and Tenant Board for an above-guideline increase that affects tenants in a building together. Knowing that "3 of 5 units here got more than 1.9%" is a reason to compare notices, check exemptions, or talk to a tenant clinic.
 
 Same Building is not legal advice.
 

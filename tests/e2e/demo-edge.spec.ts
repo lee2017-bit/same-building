@@ -88,7 +88,7 @@ test("demo: a 25% increase renders without clipped or overlapping chart text", a
   await fillDemo(page, "2150", "2700");
   const panel = page.getByTestId("results-panel");
   await expect(panel).toHaveAttribute("data-state", "unlocked");
-  await expect(panel).toContainText("between 2% and 6%");
+  await expect(panel).toContainText("between 1% and 6%");
   await expect(page.getByTestId("band-chart-you")).toContainText("25–26% →");
   await page.waitForTimeout(1300); // let the lock animation finish
   for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 800 }]) {
@@ -116,7 +116,7 @@ async function expectFallbackResult(page: Page) {
   await expect(page.getByTestId("lit-count")).toContainText("5 of 24");
   await expect(page.getByTestId("median-rent")).toContainText("$2,100–$2,199");
   await expect(page.getByTestId("above-guideline")).toHaveText("3 of 5");
-  await expect(panel).toContainText("between 2% and 5%");
+  await expect(panel).toContainText("between 1% and 5%");
   await expect(page.getByTestId("compare-sentence")).toContainText("same band as the building's middle increase (4–5%)");
 }
 
@@ -154,4 +154,38 @@ test("/b/<bad id> shows a proper not-found page with a way home", async ({ page 
   await expect(home).toHaveAttribute("href", "/");
   await home.click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("demo: pressing the button while the sample is still being read submits once it's done", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/read-notice", async (route) => {
+    await held;
+    await route.fulfill({ json: { current_rent: 2150, new_rent: 2245, effective_date: "2027-03-01" } });
+  });
+  await page.goto("/demo");
+  await page.getByRole("button", { name: "Use a sample N1 notice" }).click();
+  await page.getByRole("button", { name: "Light my window" }).click();
+  await expect(page.getByText("Reading the notice, then using its numbers…")).toBeVisible();
+  await expect(page.getByTestId("current-rent-error")).toHaveCount(0);
+  release();
+  await expect(page.getByTestId("results-panel")).toHaveAttribute("data-state", "unlocked");
+  await expect(page.getByTestId("above-guideline")).toHaveText("3 of 5");
+});
+
+test("demo: numbers read from the visitor's own photo are never submitted before they check them", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/api/read-notice", async (route) => {
+    await held;
+    await route.fulfill({ json: { current_rent: 2150, new_rent: 2245, effective_date: "2027-03-01" } });
+  });
+  await page.goto("/demo");
+  await page.locator('input[type="file"]').setInputFiles("public/sample-n1.png");
+  await page.getByRole("button", { name: "Light my window" }).click();
+  await expect(page.getByText("Still reading your photo.")).toBeVisible();
+  release();
+  await expect(page.getByLabel(/New rent/)).toHaveValue("2245");
+  await expect(page.getByText("Please check the numbers against your notice")).toBeVisible();
+  await expect(page.getByTestId("results-panel")).toHaveAttribute("data-state", "locked");
 });

@@ -3,25 +3,25 @@
 // Used only when the backend can't be reached, so the demo still shows a result. It must give
 // exactly what the SQL gives (migrations/*_create_functions.sql: private.demo_preview,
 // private.compute_summary, private.validate_rents), from the same rows as
-// migrations/*_seed_demo_building.sql. tests/unit/demoSample.test.mjs reads both migrations
+// migrations/*_guideline_2027.sql. tests/unit/demoSample.test.mjs reads the migrations
 // and checks this module against them. Nothing here is sent anywhere.
-import { aboveGuideline, increaseBand, rentBand } from "./format.ts";
+import { GUIDELINE_PCT_2027, aboveGuideline, increaseBand, rentBand } from "./format.ts";
 import type { DemoPreview, Snapshot } from "./types.ts";
 
 /** public.buildings row for the demo (seed migration). */
 export const DEMO_BUILDING = { name: "88 Cedar Row", city: "Toronto", declared_units: 24, k: 5 } as const;
 
-/** public.settings 'guideline_pct' (create_tables migration). */
-export const DEMO_GUIDELINE_PCT = 2.1;
+/** public.settings 'guideline_pct' (guideline_2027 migration). */
+export const DEMO_GUIDELINE_PCT = GUIDELINE_PCT_2027;
 
 export type BandedRow = { rent_band: number; increase_band: number; above_guideline: boolean; bedrooms: number };
 
-/** The four simulated neighbours, banded exactly as the seed migration inserts them. */
+/** The four simulated neighbours, banded exactly as the guideline_2027 migration inserts them. */
 export const DEMO_ROWS: readonly BandedRow[] = [
   { rent_band: 1900, increase_band: 4, above_guideline: true, bedrooms: 1 },
-  { rent_band: 2200, increase_band: 2, above_guideline: false, bedrooms: 2 },
+  { rent_band: 2200, increase_band: 1, above_guideline: false, bedrooms: 2 },
   { rent_band: 2400, increase_band: 5, above_guideline: true, bedrooms: 2 },
-  { rent_band: 1700, increase_band: 2, above_guideline: false, bedrooms: 0 },
+  { rent_band: 1700, increase_band: 1, above_guideline: false, bedrooms: 0 },
 ];
 
 /**

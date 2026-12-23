@@ -83,11 +83,12 @@ export default function Home() {
               Why it matters
             </h2>
             <p className="mt-3 text-ink-soft">
-              Ontario&apos;s rent increase guideline for 2026 is <strong className="text-ink">2.1%</strong>. Some units are exempt (for example, units first
-              occupied after November 15, 2018), and landlords can apply for an above-guideline increase that affects many units at once.
+              Ontario&apos;s 2027 rent increase guideline is <strong className="text-ink">1.9%</strong>, for increases that take effect in 2027. Some units
+              are exempt (for example, units first occupied after November 15, 2018), and landlords can apply for an above-guideline increase that
+              affects many units at once.
             </p>
             <p className="mt-3 text-ink-soft">
-              Knowing that &ldquo;3 of 5 units here got more than 2.1%&rdquo; is a good reason to compare notices, check exemptions, or talk to a tenant
+              Knowing that &ldquo;3 of 5 units here got more than 1.9%&rdquo; is a good reason to compare notices, check exemptions, or talk to a tenant
               clinic. This app gives you that number. It does not give legal advice.
             </p>
           </div>
